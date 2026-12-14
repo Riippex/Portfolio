@@ -11,7 +11,12 @@ public sealed record ModelProviderRequest(
     string UserMessage,
     string OutputSchema,
     int MaxOutputTokens = 600,
-    string? ReservationId = null);
+    string? ReservationId = null,
+    string PromptVersion = ModelProviderRequest.AssistantPromptVersion)
+{
+    public const string AssistantPromptVersion = "canonical-claims-v1";
+    public const string JobRequirementsPromptVersion = "job-requirements-v1";
+}
 
 public sealed record ModelProviderResponse(
     bool Success,

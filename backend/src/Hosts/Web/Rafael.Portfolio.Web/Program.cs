@@ -74,11 +74,23 @@ builder.Services.AddSingleton<ITurnstileValidator>(sp =>
             turnstileSecret));
 builder.Services.AddSingleton<IAssistantEvidenceAdapter, KnowledgeAssistantEvidenceAdapter>();
 ModelProviderComposition.Register(builder.Services, builder.Configuration);
-builder.Services.AddSingleton<IAssistantTurnOrchestrator, AssistantTurnOrchestrator>();
+builder.Services.AddSingleton(sp => new MeteredModelCall(
+    sp.GetRequiredService<IModelProvider>(),
+    sp.GetRequiredService<IModelRequestTokenCounter>(),
+    sp.GetRequiredService<IModelControlLedger>(),
+    sp.GetRequiredService<TimeProvider>(),
+    sp.GetRequiredService<ILogger<MeteredModelCall>>()));
+builder.Services.AddSingleton<IAssistantTurnOrchestrator>(sp =>
+    new AssistantTurnOrchestrator(sp.GetRequiredService<MeteredModelCall>()));
 builder.Services.AddSingleton<IAssistantSynthesizer, DeterministicGroundedSynthesizer>();
 builder.Services.AddSingleton<IAssistantService, AssistantService>();
 builder.Services.AddSingleton<IJobMatchingEvidenceAdapter, KnowledgeJobMatchingEvidenceAdapter>();
 builder.Services.AddSingleton<IJobDescriptionAnalyzer, DeterministicJobDescriptionAnalyzer>();
+if (builder.Configuration["Assistant:Vertex:JobMatchingEnabled"] == "true" &&
+    builder.Configuration["Assistant:Vertex:Location"] == "global")
+{
+    builder.Services.AddSingleton<IJobRequirementSelector, VertexJobRequirementSelector>();
+}
 builder.Services.AddSingleton<IJobMatchingService, JobMatchingService>();
 
 var contactOptions = builder.Configuration.GetSection(ContactOptions.SectionName).Get<ContactOptions>() ?? new ContactOptions();

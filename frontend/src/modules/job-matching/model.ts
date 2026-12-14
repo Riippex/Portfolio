@@ -42,7 +42,11 @@ export interface JobGap {
 
 export interface JobAnalysisRequest {
   vacancyText: string;
+  modelConsent?: { accepted: true; noticeVersion: typeof JOB_MODEL_NOTICE_VERSION };
+  turnstileToken?: string;
 }
+
+export const JOB_MODEL_NOTICE_VERSION = "job-google-global-standard-v1";
 
 export interface JobAnalysisResponse {
   roleSummary: string;
@@ -51,4 +55,5 @@ export interface JobAnalysisResponse {
   inferences: JobInferenceMatch[];
   gaps: JobGap[];
   overallAssessment: string;
+  analysisMode?: "google-assisted" | "rules";
 }

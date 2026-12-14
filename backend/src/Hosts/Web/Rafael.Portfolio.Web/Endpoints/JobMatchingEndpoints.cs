@@ -12,11 +12,12 @@ public static class JobMatchingEndpoints
 {
     public static RouteGroupBuilder MapJobMatchingEndpoints(this RouteGroupBuilder api)
     {
-        api.MapPost("/jobs/analyze", (
+        api.MapPost("/jobs/analyze", async (
             [FromBody] JobAnalysisRequest? request,
             HttpContext httpContext,
             IJobMatchingService jobMatchingService,
             IAssistantRateLimiter rateLimiter,
+            ITurnstileValidator turnstileValidator,
             IConfiguration configuration,
             IHostEnvironment environment,
             ILoggerFactory loggerFactory) =>
@@ -43,18 +44,35 @@ public static class JobMatchingEndpoints
                 return Results.BadRequest(new { error = validationError });
             }
 
-            var response = jobMatchingService.Analyze(request!);
+            JobAnalysisResponse response;
+            if (request!.AllowsModelProcessing())
+            {
+                if (!await turnstileValidator.ValidateAsync(request.TurnstileToken, identity.TurnstileRemoteIp,
+                        httpContext.RequestAborted))
+                {
+                    return Results.Json(
+                        new { error = "Human verification failed or expired." },
+                        statusCode: StatusCodes.Status403Forbidden);
+                }
+
+                response = await jobMatchingService.AnalyzeWithModelAsync(request, httpContext.RequestAborted);
+            }
+            else
+            {
+                response = jobMatchingService.Analyze(request);
+            }
             stopwatch.Stop();
 
             // Bounded observability: log metadata only, never raw vacancy text or analysis body
             logger.LogInformation(
-                "JobAnalysis completed: ClientHash={ClientHash}, VacancyLength={Length}, Requirements={Reqs}, DirectMatches={Matches}, Inferences={Inferences}, Gaps={Gaps}, LatencyMs={LatencyMs}",
+                "JobAnalysis completed: ClientHash={ClientHash}, VacancyLength={Length}, Requirements={Reqs}, DirectMatches={Matches}, Inferences={Inferences}, Gaps={Gaps}, AnalysisMode={AnalysisMode}, LatencyMs={LatencyMs}",
                 HashClientKey(identity.RateLimitKey!),
                 request!.VacancyText.Length,
                 response.ExtractedRequirements.Count,
                 response.DirectMatches.Count,
                 response.Inferences.Count,
                 response.Gaps.Count,
+                response.AnalysisMode ?? "rules",
                 stopwatch.ElapsedMilliseconds);
 
             return Results.Ok(response);

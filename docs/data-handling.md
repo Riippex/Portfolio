@@ -17,7 +17,7 @@ policy, and authorization boundary.
 
 ## Model control ledger
 
-The Assistant's model budget ledger is the one approved durable operational record for paid
+The shared model budget ledger is the one approved durable operational record for paid
 model work (see [model control](runbooks/model-control.md)).
 
 - Owner and store: the backend, in one shared Cloud Firestore database that no frontend code can
@@ -71,7 +71,11 @@ model work (see [model control](runbooks/model-control.md)).
   ledger remains the only durable model accounting record; provider activation
   and external retention require a separate review.
 - Pasted job descriptions and job-match output are ephemeral and cannot add
-  facts to the professional profile.
+  facts to the professional profile. With a separate, current visitor opt-in
+  and human verification, Job Matching may send eligible excerpts to the same
+  global Vertex provider and use the shared ledger. No portfolio evidence,
+  visitor identity or Turnstile token is included in the model request. See the
+  [job analysis contract](contracts/job-analysis.md).
 - Agent memory is disabled until identity, consent, allowed values, retention,
   and deletion are implemented. If enabled, store only normalized allowlisted
   preferences explicitly requested by the user; never store secrets, free-form

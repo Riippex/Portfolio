@@ -42,7 +42,7 @@ public sealed class VertexGeminiClient(VertexModelOptions options, ModelControlP
         _counts.Remove(request);
         try
         {
-            var body = VertexRequest.Build(request, counting: true).ToJsonString();
+            var body = VertexRequest.Build(request).ToJsonString();
             using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             budget.CancelAfter(TimeSpan.FromSeconds(2));
             using var response = await transport.SendAsync(options.Endpoint("countTokens"), body, budget.Token);
@@ -73,10 +73,11 @@ public sealed class VertexGeminiClient(VertexModelOptions options, ModelControlP
         try
         {
             var body = JsonNode.Parse(receipt.Body)!.AsObject();
+            // Labels are billing metadata and are excluded from CountTokens.
             body["labels"] = new JsonObject
             {
                 ["portfolio_reservation"] = request.ReservationId,
-                ["portfolio_prompt"] = VertexModelOptions.PromptVersion
+                ["portfolio_prompt"] = request.PromptVersion
             };
             using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             budget.CancelAfter(TimeSpan.FromSeconds(8));

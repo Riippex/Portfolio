@@ -10,6 +10,7 @@ variable "vertex" {
     token_counting_reviewed = optional(bool, false)
     recovery_ready          = optional(bool, false)
     prepare_client_on_start = optional(bool, false)
+    job_matching_enabled    = optional(bool, false)
     tariff = object({
       version                      = string
       input_micro_usd_per_million  = number
@@ -50,6 +51,11 @@ variable "vertex" {
     ))
     error_message = "Startup control-client preparation requires the enabled model, explicit predict access and completed data-policy, token-counting and recovery reviews."
   }
+
+  validation {
+    condition     = var.vertex == null ? true : (!var.vertex.job_matching_enabled || var.vertex.enabled)
+    error_message = "Google-assisted Job Matching requires reviewed Vertex activation."
+  }
 }
 
 locals {
@@ -61,6 +67,7 @@ locals {
     "Assistant__Vertex__DataPolicyReviewed"                           = tostring(var.vertex.data_policy_reviewed)
     "Assistant__Vertex__TokenCountingReviewed"                        = tostring(var.vertex.token_counting_reviewed)
     "Assistant__Vertex__RecoveryReady"                                = tostring(var.vertex.recovery_ready)
+    "Assistant__Vertex__JobMatchingEnabled"                           = tostring(var.vertex.job_matching_enabled)
     "Assistant__ModelControl__Tariff__Version"                        = var.vertex.tariff.version
     "Assistant__ModelControl__Tariff__ModelId"                        = "gemini-3.1-flash-lite"
     "Assistant__ModelControl__Tariff__InputMicroUsdPerMillionTokens"  = tostring(var.vertex.tariff.input_micro_usd_per_million)

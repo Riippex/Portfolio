@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Rafael.Portfolio.Modules.JobMatching.Application;
 using Rafael.Portfolio.Modules.JobMatching.Domain;
 using Rafael.Portfolio.Modules.JobMatching.Infrastructure;
@@ -6,6 +7,75 @@ namespace Rafael.Portfolio.UnitTests;
 
 public sealed class JobMatchingServiceTests
 {
+    private sealed class Selector(IReadOnlyList<int>? selection) : IJobRequirementSelector
+    {
+        public IReadOnlyList<string>? Candidates { get; private set; }
+
+        public ValueTask<IReadOnlyList<int>?> SelectAsync(IReadOnlyList<string> candidates, CancellationToken cancellationToken)
+        {
+            Candidates = candidates;
+            return ValueTask.FromResult(selection);
+        }
+    }
+
+    [Fact]
+    public async Task Model_can_add_a_whole_excerpt_but_cannot_remove_a_qualifier_or_explicit_requirement()
+    {
+        const string requirement = "Five years of GCP experience";
+        var vacancy = $"Cloud Engineer\nRequirements:\n- COBOL operations\n{requirement}\nBenefits:\nTraining in Java";
+        var evidence = CreateChunk("cloud", "GCP", "Cloud", "Operating GCP", "verified",
+            claimStatement: "Operating GCP after seven years building Java.");
+        var selector = new Selector([0]);
+        var service = new JobMatchingService(new FakeEvidenceAdapter([evidence]), new DeterministicJobDescriptionAnalyzer(), selector);
+        var request = new JobAnalysisRequest(vacancy, JsonSerializer.SerializeToElement(
+            new { accepted = true, noticeVersion = JobAnalysisRequest.ModelNoticeVersion }));
+
+        var response = await service.AnalyzeWithModelAsync(request, CancellationToken.None);
+
+        Assert.Equal("google-assisted", response.AnalysisMode);
+        Assert.Equal([requirement], selector.Candidates);
+        Assert.Contains(response.ExtractedRequirements, item => item.RequirementText == "COBOL operations");
+        Assert.Empty(response.DirectMatches);
+        Assert.Equal(requirement, Assert.Single(response.Inferences).RequirementText);
+        Assert.Contains(response.Gaps, gap => gap.RequirementText == requirement && gap.UnsupportedQualifier == "Five years");
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("true")]
+    [InlineData("""{"accepted":true,"noticeVersion":"rai-google-global-standard-v1"}""")]
+    [InlineData("""{"accepted":"true","noticeVersion":"job-google-global-standard-v1"}""")]
+    [InlineData("""{"accepted":false,"accepted":true,"noticeVersion":"job-google-global-standard-v1"}""")]
+    public async Task Missing_malformed_or_other_feature_consent_never_reaches_selector(string consent)
+    {
+        var selector = new Selector([0]);
+        var service = new JobMatchingService(new FakeEvidenceAdapter([]), new DeterministicJobDescriptionAnalyzer(), selector);
+        using var document = JsonDocument.Parse(consent);
+        var request = new JobAnalysisRequest("Requires building cloud services", document.RootElement);
+
+        var response = await service.AnalyzeWithModelAsync(request, CancellationToken.None);
+
+        Assert.Null(selector.Candidates);
+        Assert.Null(response.AnalysisMode);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public async Task Missing_or_invalid_selection_returns_the_original_analysis(int? selected)
+    {
+        var selector = new Selector(selected.HasValue ? [selected.Value] : null);
+        var service = new JobMatchingService(new FakeEvidenceAdapter([]), new DeterministicJobDescriptionAnalyzer(), selector);
+        var request = new JobAnalysisRequest("Requirements:\n- GCP deployment\nAlso requires COBOL operations", JsonSerializer.SerializeToElement(
+            new { accepted = true, noticeVersion = JobAnalysisRequest.ModelNoticeVersion }));
+
+        var response = await service.AnalyzeWithModelAsync(request, CancellationToken.None);
+
+        Assert.Equal("rules", response.AnalysisMode);
+        Assert.Equal(service.Analyze(request).ExtractedRequirements, response.ExtractedRequirements);
+    }
+
     private sealed class FakeEvidenceAdapter(IReadOnlyList<JobMatchingEvidenceChunk> chunks) : IJobMatchingEvidenceAdapter
     {
         public IReadOnlyList<JobMatchingEvidenceChunk> SearchEvidence(string query, int limit = 5, string? slugFilter = null)

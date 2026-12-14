@@ -3,9 +3,13 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const analyzeJob = vi.fn();
+const acquireTurnstileToken = vi.fn();
 
 vi.mock("../api", () => ({
   analyzeJob: (...args: unknown[]) => analyzeJob(...args),
+}));
+vi.mock("@/modules/assistant/turnstile", () => ({
+  acquireTurnstileToken: () => acquireTurnstileToken(),
 }));
 
 import { JobMatcher } from "./job-matcher";
@@ -61,6 +65,33 @@ describe("JobMatcher component", () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it("requires fresh opt-in and verification for each Google submission", async () => {
+    vi.stubEnv("NEXT_PUBLIC_PRIVACY_CONTACT_EMAIL", "contact@example.com");
+    acquireTurnstileToken.mockResolvedValue({ kind: "token", token: "verified-token" });
+    analyzeJob.mockResolvedValue({ ok: true, data: baseResponse({ analysisMode: "google-assisted" }) });
+    render(<JobMatcher />);
+    const vacancyText = "Five years of GCP experience";
+    fireEvent.change(screen.getByLabelText(/Paste Job Description/i), { target: { value: vacancyText } });
+    const choice = screen.getByRole<HTMLInputElement>("checkbox", { name: /allow Google/i });
+    expect(choice.checked).toBe(false);
+    fireEvent.click(choice);
+    fireEvent.click(screen.getByRole("button", { name: /Evaluate alignment/i }));
+    expect(await screen.findByText(/Google AI helped identify requirements/)).toBeTruthy();
+    expect(analyzeJob).toHaveBeenCalledWith({
+      vacancyText,
+      turnstileToken: "verified-token",
+      modelConsent: { accepted: true, noticeVersion: "job-google-global-standard-v1" },
+    });
+    expect(choice.checked).toBe(false);
+
+    analyzeJob.mockResolvedValue({ ok: true, data: baseResponse() });
+    fireEvent.click(screen.getByRole("button", { name: /Evaluate alignment/i }));
+    expect(await screen.findByText("Assessment.")).toBeTruthy();
+    expect(analyzeJob).toHaveBeenLastCalledWith({ vacancyText });
+    expect(acquireTurnstileToken).toHaveBeenCalledTimes(1);
   });
 
   it("disables the evaluate button when input is less than 10 characters", () => {

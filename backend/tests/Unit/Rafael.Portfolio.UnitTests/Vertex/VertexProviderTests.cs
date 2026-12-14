@@ -5,6 +5,7 @@ using Microsoft.Extensions.Time.Testing;
 using Rafael.Portfolio.Modules.Assistant.Application;
 using Rafael.Portfolio.Modules.Assistant.Application.Orchestration;
 using Rafael.Portfolio.Modules.Assistant.Infrastructure;
+using Rafael.Portfolio.Web.Adapters;
 
 namespace Rafael.Portfolio.UnitTests.Vertex;
 
@@ -88,6 +89,40 @@ public sealed class VertexProviderTests
         Assert.NotNull(result);
         Assert.Contains(Orchestration.OrchestrationHarness.Statement, result.Answer);
         Assert.Equal(53, ledger.DayCharged(Now)); // 100 input + 15 billable output, rounded per component
+        Assert.Equal(0, ledger.ActivePermits);
+    }
+
+    [Theory]
+    [InlineData("""{"requirements":[1]}""", true)]
+    [InlineData("""{"requirements":[1,1]}""", false)]
+    [InlineData("""{"requirements":[2]}""", false)]
+    [InlineData("""{"requirements":[1],"score":100}""", false)]
+    [InlineData("""{"requirements":["Five years of GCP"]}""", false)]
+    public async Task Job_selection_uses_the_same_verified_count_and_budget_and_rejects_untrusted_output(string modelOutput, bool valid)
+    {
+        var (client, handler, _) = Create(Options with { Location = "global" });
+        handler.Respond = (request, _) =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith(":countTokens")) return Task.FromResult(Json(CountBody));
+            var response = JsonNode.Parse(Generated)!;
+            response["candidates"]![0]!["content"]!["parts"]![1]!["text"] = modelOutput;
+            return Task.FromResult(Json(response.ToJsonString()));
+        };
+        var clock = new FakeTimeProvider(Now);
+        var ledger = new InMemoryModelControlLedger(Policy, clock);
+        var selector = new VertexJobRequirementSelector(new MeteredModelCall(client, client, ledger, clock), clock);
+
+        var selection = await selector.SelectAsync(["The company sells widgets", "Five years of GCP"], CancellationToken.None);
+
+        if (valid) Assert.Equal([1], selection);
+        else Assert.Null(selection);
+        Assert.Equal(2, handler.Requests.Count);
+        var count = JsonNode.Parse(handler.Requests[0].Body)!.AsObject();
+        var generated = JsonNode.Parse(handler.Requests[1].Body)!.AsObject();
+        Assert.Equal("job-requirements-v1", generated["labels"]!["portfolio_prompt"]!.GetValue<string>());
+        generated.Remove("labels");
+        Assert.True(JsonNode.DeepEquals(count, generated));
+        Assert.Equal(53, ledger.DayCharged(Now));
         Assert.Equal(0, ledger.ActivePermits);
     }
 

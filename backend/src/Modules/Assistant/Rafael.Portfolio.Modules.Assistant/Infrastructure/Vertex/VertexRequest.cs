@@ -6,12 +6,13 @@ namespace Rafael.Portfolio.Modules.Assistant.Infrastructure;
 
 internal static partial class VertexRequest
 {
-    internal static JsonObject Build(ModelProviderRequest request, bool counting)
+    internal static JsonObject Build(ModelProviderRequest request)
     {
         if (request.SystemPrompt.Length > 8_000 || request.UserMessage.Length > 12_000 || request.OutputSchema.Length > 8_192
-            || request.MaxOutputTokens is < 1 or > 600 || !ReservationPattern().IsMatch(request.ReservationId ?? ""))
+            || request.MaxOutputTokens is < 1 or > 600 || !ReservationPattern().IsMatch(request.ReservationId ?? "")
+            || request.PromptVersion is not (ModelProviderRequest.AssistantPromptVersion or ModelProviderRequest.JobRequirementsPromptVersion))
             throw new InvalidOperationException("Invalid provider request.");
-        var body = new JsonObject
+        return new JsonObject
         {
             ["systemInstruction"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = request.SystemPrompt }) },
             ["contents"] = new JsonArray(new JsonObject
@@ -28,13 +29,6 @@ internal static partial class VertexRequest
                 ["thinkingConfig"] = new JsonObject { ["thinkingLevel"] = "MINIMAL", ["includeThoughts"] = false }
             }
         };
-        // Labels are billing-only metadata, not model context. CountTokens has no labels field.
-        if (!counting) body["labels"] = new JsonObject
-        {
-            ["portfolio_reservation"] = request.ReservationId,
-            ["portfolio_prompt"] = VertexModelOptions.PromptVersion
-        };
-        return body;
     }
 
     [GeneratedRegex(@"^res_[a-f0-9]{32}\z")]

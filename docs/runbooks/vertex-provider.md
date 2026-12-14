@@ -38,6 +38,7 @@ be explicitly reviewed and set by the operator, not a visitor:
 | `Assistant:Vertex:DataPolicyReviewed` | Exactly `true` only after external-retention review |
 | `Assistant:Vertex:TokenCountingReviewed` | Exactly `true` only after checking the pinned text-only count contract |
 | `Assistant:Vertex:RecoveryReady` | Exactly `true` after verifying operator access and recovery procedure |
+| `Assistant:Vertex:JobMatchingEnabled` | Exactly `true` only after reviewing and validating the separate Google-assisted Job Matching flow on the global endpoint |
 | `Assistant:ModelControl:Firestore:ProjectId`, `DatabaseId` | Both configured, shared across stages |
 | `Assistant:ModelControl:Tariff:*` | Explicit model, version, integer rates and near-term expiry |
 
@@ -69,7 +70,9 @@ reviews. Setting `prepare_client_on_start` also requires `enabled` and emits
 `Assistant__ModelControl__PrepareClientOnStart=true`; omitted/false emits no key.
 A configured object requires the same-project
 shared ledger; granting predict also requires the service phase and dev/prod.
-These checks establish configuration consistency, not that a review happened.
+The separate `job_matching_enabled` option defaults to false and requires
+`enabled = true`. It does not grant any additional IAM permissions. These
+checks establish configuration consistency, not that a review happened.
 
 `grant_predict_access` independently plans a stage-specific project custom role
 with exactly `aiplatform.endpoints.predict` and one additive binding to the
@@ -102,10 +105,12 @@ copy of these shared API resources.
 
 ## Request and accounting contract
 
-The adapter sends one text-only request with system instructions, question and
-canonical claims, JSON output schema, one candidate, `MINIMAL` thinking, and at
-most 600 output tokens. It does not send tools, vacancies, raw CVs, uploaded
-files, history, cache-creation requests or thoughts to the visitor.
+The adapter sends one text-only request with system instructions, a JSON output
+schema, one candidate and `MINIMAL` thinking. R AI sends the current question
+and eligible canonical claims, with at most 600 output tokens. The optional
+[Job Matching flow](../contracts/job-analysis.md) sends bounded vacancy excerpts
+and allows at most 256 output tokens. Neither flow uses external tools, raw CVs,
+uploaded files, history or explicit cache creation. Model thoughts are discarded.
 
 CountTokens receives the same model input and generation configuration used for
 inference. Only a positive count up to 6,000 with a matching TEXT-only modality
@@ -123,7 +128,8 @@ immutable request object and can authorize inference only once. A different
 request cannot reuse it. The provider has no automatic inference retry.
 
 Inference adds only billing metadata: `portfolio_reservation` (the existing
-opaque ledger ID) and `portfolio_prompt` (`canonical-claims-v1`). These are not
+opaque ledger ID) and `portfolio_prompt` (`canonical-claims-v1` or
+`job-requirements-v1`). These are not
 model input and CountTokens has no labels field. Never substitute a visitor ID,
 IP, message or secret. Google forwards labels to billing for PayGo requests;
 visibility may be delayed. See [billing-only labels](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/add-labels-to-api-calls).
@@ -151,6 +157,14 @@ Do not enable `DataPolicyReviewed` or advertise zero retention based solely on
 the absence of an application database. See [provider retention controls](https://docs.cloud.google.com/gemini-enterprise-agent-platform/resources/zero-data-retention).
 Before activation record the owner's location/retention choice, validate the
 project's actual cache/logging settings, and provide accurate visitor disclosure.
+
+Before enabling Job Matching, review its separate notice and the public privacy
+contact in the target build. Validate CountTokens and generation parity for the
+job schema using a bounded synthetic vacancy in dev, then verify the same result
+through the signed frontend route with a fresh human check. Confirm settlement
+in the shared ledger and the rules result when the visitor leaves the choice
+unchecked. Turning off only `job_matching_enabled` returns Job Matching to rules
+while retaining R AI's configuration and accounting.
 
 Owner decision on 2026-10-20: use `global` and the provider's documented standard
 retention, not a zero-retention arrangement. This is a configuration decision,

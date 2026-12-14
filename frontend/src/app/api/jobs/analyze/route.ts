@@ -25,6 +25,7 @@ export async function POST(request: Request): Promise<Response> {
         ...identityHeaders,
       },
       body,
+      signal: request.signal,
     });
 
     const responseBody = await backendRes.text();

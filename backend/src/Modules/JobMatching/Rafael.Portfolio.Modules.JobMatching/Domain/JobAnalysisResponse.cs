@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Rafael.Portfolio.Modules.JobMatching.Domain;
 
 public sealed record JobAnalysisResponse(
@@ -6,4 +8,8 @@ public sealed record JobAnalysisResponse(
     IReadOnlyList<JobEvidenceMatch> DirectMatches,
     IReadOnlyList<JobInferenceMatch> Inferences,
     IReadOnlyList<JobGap> Gaps,
-    string OverallAssessment);
+    string OverallAssessment)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AnalysisMode { get; init; }
+}

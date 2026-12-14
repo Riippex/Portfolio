@@ -6,7 +6,7 @@ namespace Rafael.Portfolio.Modules.JobMatching.Infrastructure;
 
 public sealed class DeterministicJobDescriptionAnalyzer : IJobDescriptionAnalyzer
 {
-    private const int MaxRequirements = 10;
+    private const int MaxRequirements = JobAnalysisRequest.MaxRequirements;
     private const int EvidenceLimit = 5;
     private const string VerifiedStatus = "verified";
     private const string GenericDegree = "generic";
@@ -147,14 +147,15 @@ public sealed class DeterministicJobDescriptionAnalyzer : IJobDescriptionAnalyze
         JobMatchingEvidenceClaim? VerifiedClaim,
         JobMatchingEvidenceClaim? BestClaim);
 
-    public JobAnalysisResponse Analyze(JobAnalysisRequest request, IJobMatchingEvidenceAdapter evidenceAdapter)
+    public JobAnalysisResponse Analyze(JobAnalysisRequest request, IJobMatchingEvidenceAdapter evidenceAdapter,
+        IReadOnlyList<string>? selectedRequirements = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(evidenceAdapter);
 
         var vacancyText = request.VacancyText.Trim();
         var roleSummary = ExtractRoleSummary(vacancyText);
-        var requirements = ExtractRequirements(vacancyText);
+        var requirements = ExtractRequirements(vacancyText, selectedRequirements);
 
         var directMatches = new List<JobEvidenceMatch>();
         var inferences = new List<JobInferenceMatch>();
@@ -574,7 +575,23 @@ public sealed class DeterministicJobDescriptionAnalyzer : IJobDescriptionAnalyze
         return firstLine.Length > 100 ? firstLine[..97] + "..." : firstLine;
     }
 
-    private static IReadOnlyList<ParsedRequirement> ExtractRequirements(string text)
+    public IReadOnlyList<string> GetAdditionalRequirementCandidates(JobAnalysisRequest request)
+    {
+        var lines = GetBodyLines(request.VacancyText);
+        var explicitRequirements = lines.Select(GetExplicitRequirement).OfType<string>()
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (explicitRequirements.Count >= MaxRequirements) return [];
+
+        // Whole non-list excerpts only. Do not let a model crop a negation, duration,
+        // or other qualifier from the requirement the evidence classifier receives.
+        return lines.Where(line => line.Length is >= 10 and <= 200 && !ListItemRegex.IsMatch(line)
+                && !explicitRequirements.Contains(line))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(30)
+            .ToArray();
+    }
+
+    private static IReadOnlyList<ParsedRequirement> ExtractRequirements(string text, IReadOnlyList<string>? selectedRequirements)
     {
         var requirements = new List<ParsedRequirement>();
         var seenTexts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -592,48 +609,17 @@ public sealed class DeterministicJobDescriptionAnalyzer : IJobDescriptionAnalyze
                 category ?? CategorizeRequirement(requirementText)));
         }
 
-        // Walk the vacancy section by section: a section label (for example
-        // "Benefits:") switches the active section, and lines under a section that
-        // does not describe the role's requirements are dropped entirely. Role
-        // titles and labels themselves never become requirements.
-        var bodyLines = new List<string>();
-        var inExcludedSection = false;
-        foreach (var rawLine in text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
-        {
-            var line = rawLine.Trim();
-            if (line.Length == 0)
-            {
-                continue;
-            }
-
-            if (IsSectionLabel(line))
-            {
-                inExcludedSection = IsExcludedSection(line);
-                continue;
-            }
-
-            if (inExcludedSection || IsHeadingLine(line))
-            {
-                continue;
-            }
-
-            bodyLines.Add(line);
-        }
+        var bodyLines = GetBodyLines(text);
 
         // 1. Bulleted or numbered items.
         foreach (var line in bodyLines)
         {
-            var match = ListItemRegex.Match(line);
-            if (!match.Success)
-            {
-                continue;
-            }
+            if (GetExplicitRequirement(line) is { } content) Add(content);
+        }
 
-            var content = match.Groups[1].Value.Trim();
-            if (content.Length is >= 5 and <= 200 && !IsHeadingLine(content))
-            {
-                Add(content);
-            }
+        if (selectedRequirements is not null)
+        {
+            foreach (var requirement in selectedRequirements) Add(requirement);
         }
 
         var body = string.Join('\n', bodyLines);
@@ -668,6 +654,35 @@ public sealed class DeterministicJobDescriptionAnalyzer : IJobDescriptionAnalyze
         }
 
         return requirements;
+    }
+
+    private static string? GetExplicitRequirement(string line)
+    {
+        var match = ListItemRegex.Match(line);
+        var content = match.Groups[1].Value.Trim();
+        return match.Success && content.Length is >= 5 and <= 200 && !IsHeadingLine(content) ? content : null;
+    }
+
+    private static List<string> GetBodyLines(string text)
+    {
+        // Section labels and role titles are never requirements. Skip sections
+        // such as benefits for both rule extraction and provider selection.
+        var bodyLines = new List<string>();
+        var inExcludedSection = false;
+        foreach (var rawLine in text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            var line = rawLine.Trim();
+            if (line.Length == 0) continue;
+            if (IsSectionLabel(line))
+            {
+                inExcludedSection = IsExcludedSection(line);
+                continue;
+            }
+
+            if (!inExcludedSection && !IsHeadingLine(line)) bodyLines.Add(line);
+        }
+
+        return bodyLines;
     }
 
     // A label that opens a new section: a markdown heading, a line ending in a

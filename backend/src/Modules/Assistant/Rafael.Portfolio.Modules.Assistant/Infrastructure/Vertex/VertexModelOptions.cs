@@ -13,7 +13,6 @@ public sealed partial record VertexModelOptions(
     bool RecoveryReady = false)
 {
     public const string ModelId = "gemini-3.1-flash-lite";
-    public const string PromptVersion = "canonical-claims-v1";
 
     public bool IsUsable(ModelControlPolicy policy, DateTimeOffset now) =>
         Enabled && DataPolicyReviewed && TokenCountingReviewed && RecoveryReady

@@ -59,6 +59,9 @@ public sealed class StageAccessEndpointTests
     {
         public JobAnalysisResponse Analyze(JobAnalysisRequest request) =>
             new("summary", [], [], [], [], "assessment");
+
+        public ValueTask<JobAnalysisResponse> AnalyzeWithModelAsync(JobAnalysisRequest request, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(Analyze(request) with { AnalysisMode = "google-assisted" });
     }
 
     private sealed class StubContact : IContactService
@@ -166,15 +169,37 @@ public sealed class StageAccessEndpointTests
         return request;
     }
 
-    private static HttpRequestMessage Job(string stage, string ip = Ip, string tier = "ordinary", string country = "CO")
+    private static HttpRequestMessage Job(string stage, string ip = Ip, string tier = "ordinary", string country = "CO",
+        string? body = null)
     {
         const string path = "/v1/jobs/analyze";
         var request = new HttpRequestMessage(HttpMethod.Post, path)
         {
-            Content = new StringContent("""{"vacancyText":"Senior AI Engineer building autonomous agents"}""", Encoding.UTF8, "application/json")
+            Content = new StringContent(body ?? """{"vacancyText":"Senior AI Engineer building autonomous agents"}""", Encoding.UTF8, "application/json")
         };
         TestIdentity.Apply(request, TestIdentity.Visitor(ip, "POST", path, stage, tier, country));
         return request;
+    }
+
+    [Fact]
+    public async Task Job_model_opt_in_requires_human_verification_but_rules_remain_available()
+    {
+        await using var host = await Host.StartAsync("prod");
+        const string optedIn = """
+            {"vacancyText":"Build distributed systems","modelConsent":{"accepted":true,"noticeVersion":"job-google-global-standard-v1"},"turnstileToken":"synthetic"}
+            """;
+        host.Turnstile.Result = false;
+        Assert.Equal(HttpStatusCode.OK, await StatusAsync(host, Job("prod")));
+        Assert.Null(host.Turnstile.LastRemoteIp);
+        Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(host, Job("prod", body: optedIn)));
+        Assert.Equal(Ip, host.Turnstile.LastRemoteIp);
+
+        host.Turnstile.Result = true;
+        using var request = Job("prod", body: optedIn);
+        using var response = await host.Client.SendAsync(request, CancellationToken.None);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var result = JsonDocument.Parse(await response.Content.ReadAsStringAsync(CancellationToken.None));
+        Assert.Equal("google-assisted", result.RootElement.GetProperty("analysisMode").GetString());
     }
 
     private static HttpRequestMessage Contact(string stage, string ip = Ip, string tier = "ordinary", string country = "CO")

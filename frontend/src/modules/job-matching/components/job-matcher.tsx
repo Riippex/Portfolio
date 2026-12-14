@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
+import { privacyContactEmail } from "@/modules/assistant/privacy-contact";
+import { acquireTurnstileToken } from "@/modules/assistant/turnstile";
 import { analyzeJob } from "../api";
 import { evidenceTarget } from "../evidence-target";
-import type { JobAnalysisResponse } from "../model";
+import { JOB_MODEL_NOTICE_VERSION, type JobAnalysisResponse } from "../model";
 
 const SAMPLE_VACANCIES = [
   {
@@ -23,14 +25,17 @@ Requirements:
 Qualifications:
 - Next.js and TypeScript frontend interfaces for AI workflows
 - Deterministic RAG, evidence grounding, and safety boundaries
-- Observability and strict privacy-preserving telemetry
-- SAP ERP legacy enterprise integration`,
+
+The role also requires building privacy-preserving observability and integrating legacy SAP ERP systems.`,
   },
 ];
 
 export function JobMatcher() {
   const [vacancyText, setVacancyText] = useState("");
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [allowGoogle, setAllowGoogle] = useState(false);
+  const inFlight = useRef(false);
+  const privacyEmail = privacyContactEmail(process.env.NEXT_PUBLIC_PRIVACY_CONTACT_EMAIL);
   const [result, setResult] = useState<JobAnalysisResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"all" | "matches" | "inferences" | "gaps">("all");
@@ -40,29 +45,48 @@ export function JobMatcher() {
 
   async function handleAnalyze(e: React.FormEvent) {
     e.preventDefault();
-    if (!isValidLength || isAnalyzing) return;
+    if (!isValidLength || inFlight.current) return;
 
+    inFlight.current = true;
     setIsAnalyzing(true);
     setError(null);
+    setResult(null);
 
-    const res = await analyzeJob({ vacancyText });
-    setIsAnalyzing(false);
+    try {
+      const optedIn = allowGoogle && !!privacyEmail;
+      setAllowGoogle(false);
+      const verification = optedIn ? await acquireTurnstileToken() : null;
+      if (verification?.kind === "failed") {
+        setError("Human verification failed. You can try again or evaluate with rules.");
+        return;
+      }
 
-    if (res.ok) {
-      setResult(res.data);
-    } else {
-      setError(res.error);
+      const res = await analyzeJob({
+        vacancyText: vacancyText.trim(),
+        ...(optedIn ? { modelConsent: { accepted: true, noticeVersion: JOB_MODEL_NOTICE_VERSION } } : {}),
+        ...(verification?.kind === "token" ? { turnstileToken: verification.token } : {}),
+      });
+      if (res.ok) {
+        setResult(res.data);
+      } else {
+        setError(res.error);
+      }
+    } finally {
+      inFlight.current = false;
+      setIsAnalyzing(false);
     }
   }
 
   function handleClear() {
     setVacancyText("");
+    setAllowGoogle(false);
     setResult(null);
     setError(null);
   }
 
   function loadSample(text: string) {
     setVacancyText(text);
+    setAllowGoogle(false);
     setResult(null);
     setError(null);
   }
@@ -97,10 +121,40 @@ export function JobMatcher() {
             rows={7}
             placeholder="Paste role responsibilities, required skills, or tech stack requirements here (10 to 5,000 characters)..."
             value={vacancyText}
-            onChange={(e) => setVacancyText(e.target.value)}
+            onChange={(e) => {
+              setVacancyText(e.target.value);
+              setAllowGoogle(false);
+            }}
             disabled={isAnalyzing}
             aria-describedby="char-counter"
           />
+
+          {privacyEmail && (
+            <div className="assistant-model-consent">
+              <p id="job-model-notice">
+                Optional Google AI sends excerpts from this vacancy and opaque accounting metadata to
+                Google Cloud Vertex AI to identify job requirements. Processing is global under
+                Google&apos;s standard retention policies, including applicable abuse monitoring and
+                caching. Paste only public vacancy text and omit personal or confidential details.
+                Leave this unchecked to evaluate with rules.
+              </p>
+              <label className="assistant-model-choice">
+                <input
+                  type="checkbox"
+                  checked={allowGoogle}
+                  onChange={(e) => setAllowGoogle(e.target.checked)}
+                  disabled={isAnalyzing}
+                  aria-describedby="job-model-notice"
+                />
+                <span>I allow Google to process excerpts from this vacancy for this submission.</span>
+              </label>
+              <p>
+                Privacy questions or requests: <a href={`mailto:${privacyEmail}`}>{privacyEmail}</a>.
+                {" "}<a href="https://docs.cloud.google.com/gemini-enterprise-agent-platform/resources/zero-data-retention"
+                  target="_blank" rel="noopener noreferrer">Google&apos;s data retention information</a>.
+              </p>
+            </div>
+          )}
 
           <div className="matcher-actions">
             <div id="char-counter" className={`char-counter ${charCount > 5000 ? "over-limit" : ""}`}>
@@ -155,6 +209,13 @@ export function JobMatcher() {
               <span>{result.roleSummary}</span>
               <span className="badge-grounded">Grounded Evaluation</span>
             </div>
+            {result.analysisMode && (
+              <p className="assessment-text">
+                {result.analysisMode === "google-assisted"
+                  ? "Google AI helped identify requirements. Matches use public portfolio evidence."
+                  : "Evaluated with rules. Google AI did not contribute to this result."}
+              </p>
+            )}
             <p className="assessment-text">{result.overallAssessment}</p>
 
             <div className="metrics-row">
