@@ -103,8 +103,8 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
               ))}
             </ul>
             <figure className="project-detail-cover">
-              <Image src={presentation.cover} width={960} height={420} alt={presentation.coverAlt} unoptimized />
-              <figcaption>Workflow illustration</figcaption>
+              <Image src={presentation.cover} width={presentation.coverWidth} height={presentation.coverHeight} alt={presentation.coverAlt} unoptimized />
+              <figcaption>Local interface preview with synthetic demonstration data.</figcaption>
             </figure>
           </>
         )}
@@ -146,6 +146,22 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
           </aside>
         )}
       </article>
+
+      {presentation && (
+        <section className="shell project-gallery" aria-labelledby="project-gallery-heading">
+          <h2 id="project-gallery-heading">Inside {project.name}</h2>
+          <div className="project-gallery-grid">
+            {presentation.gallery.map((screen) => (
+              <figure key={screen.src}>
+                <a href={screen.src} target="_blank" rel="noreferrer" aria-label={`Open ${screen.caption.toLowerCase()} screenshot`}>
+                  <Image src={screen.src} width={screen.width} height={screen.height} alt={screen.alt} sizes="(max-width: 760px) 100vw, 50vw" unoptimized />
+                </a>
+                <figcaption>{screen.caption}</figcaption>
+              </figure>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="shell section claims-section">
         <div className="section-heading">

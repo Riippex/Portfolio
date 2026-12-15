@@ -94,7 +94,7 @@ export default async function Home() {
                     <p>{project.summary}</p>
                   </div>
                   {presentation && (
-                    <Image className="project-card-cover" src={presentation.cover} width={960} height={420} alt="" unoptimized />
+                    <Image className="project-card-cover" src={presentation.cover} width={presentation.coverWidth} height={presentation.coverHeight} alt="" unoptimized />
                   )}
                   <span className="project-arrow" aria-hidden="true">↗</span>
                 </Link>
