@@ -40,6 +40,13 @@ describe("private studio draft", () => {
     expect(parseDraft(JSON.stringify(edited))).toEqual(edited);
   });
 
+  it("carries reviewed translations with a portable CV draft", () => {
+    const translated = { ...sample, translations: [["Software Engineer", "Ingeniera de software"]] };
+    expect(parseDraft(JSON.stringify(translated)).translations).toEqual(translated.translations);
+    expect(() => parseDraft(JSON.stringify({ ...sample, translations: [["Incomplete pair"]] })))
+      .toThrow("The CV translation format is invalid.");
+  });
+
   it("keeps experience and education from earlier draft files", () => {
     const restored = parseDraft(JSON.stringify({
       ...sample, version: 1,

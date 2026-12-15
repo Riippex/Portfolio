@@ -4,6 +4,7 @@
 // and compiled JS/CSS are fetched through the ASSETS binding only after admission.
 import vinext from "vinext/server/fetch-handler";
 import { admitRequest, type AdmissionEnv } from "../src/modules/security/admission";
+import { handleStudioDraft, STUDIO_DRAFT_PATH, type StudioDraftBucket } from "./studio-draft";
 
 const handler = vinext as unknown as {
   fetch(request: Request, env: unknown, ctx: unknown): Promise<Response>;
@@ -11,6 +12,8 @@ const handler = vinext as unknown as {
 
 type WorkerEnv = AdmissionEnv & {
   readonly ASSETS?: { fetch(request: Request): Promise<Response> };
+  readonly STUDIO_DRAFTS?: StudioDraftBucket;
+  readonly [key: string]: unknown;
 };
 
 const worker = {
@@ -18,6 +21,7 @@ const worker = {
     const workerEnv = env as WorkerEnv;
     const decision = await admitRequest(request, workerEnv);
     if (decision.action === "respond") return decision.response;
+    if (new URL(request.url).pathname === STUDIO_DRAFT_PATH) return handleStudioDraft(decision.request, workerEnv);
     // run_worker_first disables Cloudflare's implicit asset serving. Vinext's app
     // handler treats compiled asset paths as missing, so dispatch these explicitly.
     // Never move this before admission or fall back to application HTML on a miss.

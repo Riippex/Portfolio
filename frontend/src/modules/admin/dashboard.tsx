@@ -20,6 +20,7 @@ interface AdminDashboardProps {
 export function AdminDashboard({ access, profile, projects, localCv, canSaveCv, translations, children }: AdminDashboardProps) {
   const initialDraft: StudioDraft = {
     version: 3,
+    ...(translations.length > 0 ? { translations } : {}),
     projects: (projects ?? []).map(project => {
       const presentation = getProjectPresentation(project.slug);
       return {
@@ -70,7 +71,7 @@ export function AdminDashboard({ access, profile, projects, localCv, canSaveCv, 
         {(profile === null || projects === null) &&
           <p className={styles.feedback} role="status">Published content could not be loaded in full. You can still open a saved draft.</p>}
         <StudioEditor initialDraft={initialDraft} links={profile?.links ?? []} localPreview={canSaveCv}
-          translations={translations} />
+          cloudDraft={access === "owner" && process.env.PORTFOLIO_STAGE === "prod"} />
         {children}
       </div>
     </main>

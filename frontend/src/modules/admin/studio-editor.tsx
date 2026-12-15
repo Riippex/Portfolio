@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ChangeEvent } from "react";
+import { useEffect, useState, type ChangeEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import type { ProfileLink } from "@/modules/portfolio/model";
@@ -14,19 +14,80 @@ import styles from "./dashboard.module.css";
 
 const emptyProject: ProjectDraft = { name: "", summary: "", cover: "", coverAlt: "", publishedSlug: null };
 
-export function StudioEditor({ initialDraft, links, localPreview, translations }: {
+export function StudioEditor({ initialDraft, links, localPreview, cloudDraft }: {
   initialDraft: StudioDraft;
   links: readonly ProfileLink[];
   localPreview: boolean;
-  translations: [string, string][];
+  cloudDraft: boolean;
 }) {
   const [draft, setDraft] = useState(initialDraft);
+  const [draftRevision, setDraftRevision] = useState(0);
+  const [cloudVersion, setCloudVersion] = useState<string | null | undefined>(undefined);
+  const [loadingCloud, setLoadingCloud] = useState(cloudDraft);
   const [selected, setSelected] = useState<number | null>(null);
   const [form, setForm] = useState<ProjectDraft>(emptyProject);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; error?: boolean } | null>(null);
   const editorOpen = selected !== null;
   const isCv = usePathname() === "/admin/cv";
+
+  useEffect(() => {
+    if (!cloudDraft) return;
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const response = await fetch("/admin/draft", { cache: "no-store", redirect: "error", signal: controller.signal });
+        if (response.status === 204) {
+          setCloudVersion(null);
+          return;
+        }
+        const version = response.headers.get("etag");
+        if (!response.ok || !version) throw new Error();
+        const stored = parseDraft(await response.text());
+        if (!controller.signal.aborted) {
+          setDraft(stored);
+          setCloudVersion(version);
+        }
+      } catch {
+        if (!controller.signal.aborted) setFeedback({ text: "The private cloud draft could not be loaded. Refresh to try again.", error: true });
+      } finally {
+        if (!controller.signal.aborted) setLoadingCloud(false);
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [cloudDraft]);
+
+  async function saveCloudDraft() {
+    if (cloudVersion === undefined || busy || editorOpen) return;
+    const body = JSON.stringify(draft);
+    if (new Blob([body]).size > MAX_DRAFT_BYTES) {
+      setFeedback({ text: "The draft exceeds the file limit. Reduce the size of its covers.", error: true });
+      return;
+    }
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const headers = new Headers({ "Content-Type": "application/json" });
+      if (cloudVersion === null) headers.set("If-None-Match", "*");
+      else headers.set("If-Match", cloudVersion);
+      const response = await fetch("/admin/draft", {
+        method: "PUT", headers, body, redirect: "error",
+      });
+      if (response.status === 412) {
+        setFeedback({ text: "A newer draft is already saved. Download this copy before reloading to review that version.", error: true });
+        return;
+      }
+      const next = response.headers.get("etag");
+      if (response.status !== 204 || !next) throw new Error();
+      setCloudVersion(next);
+      setFeedback({ text: "Private draft saved." });
+    } catch {
+      setFeedback({ text: "The cloud draft could not be saved. Download a copy to keep your changes.", error: true });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function edit(index: number) {
     setForm(draft.projects[index] ?? emptyProject);
@@ -74,6 +135,7 @@ export function StudioEditor({ initialDraft, links, localPreview, translations }
       if (file.size > MAX_DRAFT_BYTES) throw new Error("The draft file is too large.");
       const loaded = parseDraft(await file.text());
       setDraft(loaded);
+      setDraftRevision(current => current + 1);
       setFeedback({ text: "Draft opened." });
     } catch {
       setFeedback({ text: "This file could not be opened as a Portfolio Studio draft.", error: true });
@@ -92,6 +154,8 @@ export function StudioEditor({ initialDraft, links, localPreview, translations }
     setFeedback({ text: "Draft downloaded. Use Open draft to continue later." });
   }
 
+  if (loadingCloud) return <p className={styles.feedback} role="status">Loading your private draft…</p>;
+
   return (
     <div className={styles.editor}>
       <nav className={styles.studioTabs} aria-label="Studio navigation">
@@ -101,9 +165,12 @@ export function StudioEditor({ initialDraft, links, localPreview, translations }
       <div className={styles.draftBar}>
         <div>
           <strong>Private draft</strong>
-          <p>Download a copy to keep the whole draft. Opening a draft replaces the one on screen.</p>
+          <p>{cloudDraft ? "Save to resume on another device. Opening a file replaces the draft on screen."
+            : "Download a copy to keep the whole draft. Opening a draft replaces the one on screen."}</p>
         </div>
         <div className={styles.controls}>
+          {cloudDraft && <button className={styles.primary} type="button" onClick={saveCloudDraft}
+            disabled={cloudVersion === undefined || busy || editorOpen}>Save private draft</button>}
           <button type="button" onClick={saveDraftFile} disabled={busy || editorOpen}>Download draft</button>
           <label className={styles.fileButton}>
             Open draft
@@ -173,7 +240,8 @@ export function StudioEditor({ initialDraft, links, localPreview, translations }
           </form>
         )}
       </section>}
-      {isCv && <CvWorkspace draft={draft} links={links} canSave={localPreview} translations={translations}
+      {isCv && <CvWorkspace key={draftRevision} draft={draft} links={links} canSave={localPreview} translations={draft.translations ?? []}
+        onTranslationsChange={translations => setDraft(current => ({ ...current, translations }))}
         onChange={(cv: CvDraft) => setDraft(current => ({ ...current, cv }))} />}
     </div>
   );

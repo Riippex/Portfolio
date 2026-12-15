@@ -13,11 +13,18 @@ evidence. Publication is a separate workflow.
 
 - Owner and purpose: the portfolio owner uses the draft to prepare unpublished
   project content and CV details. Unsaved edits stay in the current page.
+- In production, **Save private draft** writes the current CV, project drafts,
+  reviewed translations and embedded covers as one private object. The next
+  authenticated session opens that object. Each save replaces the previous
+  version and checks its revision so a stale tab cannot overwrite a newer save.
+  Download the local changes before refreshing if the Studio reports a conflict.
 - Save and restore: **Download draft** saves a versioned JSON file with project
   covers and CV fields to a location chosen by the owner. **Open draft** loads
   it locally and replaces the current draft. The owner controls retention and
   deletion of downloaded files. Version 1 and 2 draft files still open. The
   editor converts older skills and languages into individual entries.
+  Draft exports carry the reviewed Spanish translation map when one was loaded
+  with the local CV or imported from a previous draft.
 - **Save CV** is available in the loopback preview with a configured private
   file. The server validates a bounded request from the same origin and
   atomically replaces that file. It keeps one current CV until the owner
@@ -26,7 +33,8 @@ evidence. Publication is a separate workflow.
   account. The save route is unavailable in deployed environments.
 - Covers: JPEG, PNG and WebP up to 5 MB are converted locally to bounded JPEG
   images with a maximum 1,280-pixel side. Draft imports accept portfolio
-  assets or embedded JPEGs. Keep draft files private.
+  assets or embedded JPEGs. Public portfolio images are versioned separately.
+  Saving a private draft does not publish its covers or projects.
 - In the CV tab, the left column edits the English source. Drag a card onto
   a drop slot in its matching section in the live preview, or use the
   arrows, to change the entry order. The right column reflects saved
@@ -41,15 +49,16 @@ evidence. Publication is a separate workflow.
   beside the ignored CV file. New or modified prose uses the browser's
   on-device Translator API where supported. No remote fallback is used.
   Untranslated edits stay visible and block Spanish export until translated.
-  Translations generated on demand are held in the open page.
+  Translations generated on demand can be saved with the private or downloaded
+  draft when they fit its translation limits.
 - **Preview PDF** opens the actual paginated document. **Download PDF** in
   that dialog saves the same bytes. The filename comes from the display name.
   The template supports Latin-script text including accented names.
-- Authorization and logs: the same owner route gates the editor. CV saves
-  reach only the loopback server. Draft exports, project images and PDF
-  rendering remain in the browser. The app logs no edited content and sends
-  nothing to an external provider. PDFs use the approved profile links when
-  available.
+- Authorization and logs: the same owner authentication gates the editor and
+  the production draft endpoint. **Save CV** writes to the loopback server.
+  **Save private draft** writes to the private bucket. PDF rendering, draft
+  exports and cover conversion run in the browser. The app logs no edited
+  content. PDFs use the approved profile links when available.
 
 ## Local review
 
@@ -97,6 +106,23 @@ The public keys are held briefly in memory.
 
 Verify the owner sign-in, anonymous denial, a different account denial, and
 private response headers on the deployed host before relying on the route.
+
+### Private draft storage
+
+Provision the Standard `rafael-portfolio-studio-prod` R2 bucket before deploying
+the frontend with the `STUDIO_DRAFTS` binding. Keep public `r2.dev` access and
+custom domains disabled. The binding lives only in the production Wrangler
+environment. No user-specific values are committed.
+
+`GET /admin/draft` returns the current draft and its `ETag`, or `204` when it
+does not exist. `PUT /admin/draft` requires the same origin, JSON, and either
+`If-Match` for the existing revision or `If-None-Match: *` to create it. A stale
+revision returns `412`. Both methods verify the signed owner identity and send
+`Cache-Control: private, no-store`. Requests are capped at 11 MB. The object key
+is `studio/current.json`; the operator can delete it in R2 when the owner asks.
+Keep any exported backup private. To roll back the web feature, deploy the
+previous Worker version and leave the bucket private for recovery.
+
 Any future server operation on drafts, uploads, publication or CV artifacts
 must independently authorize the owner. Protect browser mutations against
 CSRF and review the lifecycle of new stored content.

@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import type { ProfileLink } from "@/modules/portfolio/model";
-import { downloadFile, MAX_DESCRIPTION, MAX_TITLE, type CvDraft, type StudioDraft } from "./draft";
+import {
+  downloadFile, MAX_CV_TRANSLATIONS, MAX_CV_TRANSLATION_TEXT, MAX_DESCRIPTION, MAX_TITLE, type CvDraft, type StudioDraft,
+} from "./draft";
 import { CvEntries, moveEntry } from "./cv-entries";
 import { cvLabels, cvProjects, cvSections, localizeCv, spokenLanguageLine, translateCvOnDevice, type CvLanguage, type CvSection } from "./cv-language";
 import { CvSkills } from "./cv-skills";
@@ -21,9 +23,10 @@ const fields = [
 ] as const;
 const previewLanguages = [["en", "English"], ["es", "Español"]] as const;
 
-export function CvWorkspace({ draft, links, canSave, translations, onChange }: {
+export function CvWorkspace({ draft, links, canSave, translations, onChange, onTranslationsChange }: {
   draft: StudioDraft; links: readonly ProfileLink[]; canSave: boolean;
   translations: [string, string][]; onChange: (cv: CvDraft) => void;
+  onTranslationsChange?: (translations: [string, string][]) => void;
 }) {
   const [language, setLanguage] = useState<CvLanguage>("en");
   const [dictionary, setDictionary] = useState(() => new Map(translations));
@@ -49,7 +52,13 @@ export function CvWorkspace({ draft, links, canSave, translations, onChange }: {
     setMessage(undefined);
     if (next === "en" || localizeCv(draft, dictionary).missing === 0) return;
     setBusy(true);
-    try { setDictionary(await translateCvOnDevice(draft, dictionary)); }
+    try {
+      const next = await translateCvOnDevice(draft, dictionary);
+      setDictionary(next);
+      if (next.size <= MAX_CV_TRANSLATIONS && [...next].every(pair => pair.every(text => text.length <= MAX_CV_TRANSLATION_TEXT))) {
+        onTranslationsChange?.([...next]);
+      }
+    }
     catch (error) { setMessage({ text: error instanceof Error ? error.message : "Local translation failed. Try again.", error: true }); }
     finally { setBusy(false); }
   }

@@ -41,6 +41,9 @@ placeholders are not part of the design.
 `frontend/src/modules/<feature>/`; reusable UI or utilities move to `shared/`
 only after at least two modules need them. Frontend modules consume public
 backend contracts and never access backend persistence or cloud providers.
+The Cloudflare Worker entry has an owner-only adapter for one private Studio
+draft in its own R2 bucket. The browser uses a same-origin endpoint and the
+adapter does not access backend persistence or publish portfolio content.
 
 ## Repository shape
 

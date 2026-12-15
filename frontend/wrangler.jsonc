@@ -51,6 +51,9 @@
       "vars": {
         "PORTFOLIO_STAGE": "prod"
       },
+      "r2_buckets": [
+        { "binding": "STUDIO_DRAFTS", "bucket_name": "rafael-portfolio-studio-prod" }
+      ],
       "ratelimits": [
         { "name": "RATE_LIMIT_IP_ORDINARY", "namespace_id": "1201", "simple": { "limit": 5, "period": 60 } },
         { "name": "RATE_LIMIT_IP_TEAM", "namespace_id": "1202", "simple": { "limit": 15, "period": 60 } },

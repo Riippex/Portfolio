@@ -10,6 +10,8 @@ export const MAX_CV_BULLET = 450;
 export const MAX_CV_TECHNOLOGY = 60;
 export const MAX_IMAGE_BYTES = 600_000;
 export const MAX_DRAFT_BYTES = 11_000_000;
+export const MAX_CV_TRANSLATIONS = 900;
+export const MAX_CV_TRANSLATION_TEXT = 3000;
 
 export interface ProjectDraft {
   name: string;
@@ -62,6 +64,7 @@ export interface StudioDraft {
   version: 3;
   projects: ProjectDraft[];
   cv: CvDraft;
+  translations?: [string, string][];
 }
 
 const bundledCover = /^\/projects\/[a-z0-9-]+\.(?:svg|webp|png|jpe?g)$/;
@@ -111,6 +114,7 @@ export function parseDraft(text: string): StudioDraft {
     version: 3,
     projects,
     cv: readCv(draft.cv, draft.version === 1),
+    ...(draft.translations === undefined ? {} : { translations: readCvTranslations(draft.translations) }),
   };
 }
 
@@ -121,6 +125,13 @@ export function emptyCvEntry(): CvEntry {
 function readList<T>(value: unknown, max: number, read: (item: unknown) => T): T[] {
   if (!Array.isArray(value) || value.length > max) throw new Error("A CV list exceeds its limit.");
   return value.map(read);
+}
+
+export function readCvTranslations(value: unknown): [string, string][] {
+  return readList(value, MAX_CV_TRANSLATIONS, pair => {
+    if (!Array.isArray(pair) || pair.length !== 2) throw new Error("The CV translation format is invalid.");
+    return [readText(pair[0], MAX_CV_TRANSLATION_TEXT), readText(pair[1], MAX_CV_TRANSLATION_TEXT)];
+  });
 }
 
 function readCvEntry(value: unknown): CvEntry {

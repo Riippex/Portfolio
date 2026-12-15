@@ -49,6 +49,15 @@ model work (see [model control](runbooks/model-control.md)).
   excluded from version control and deployment. The save route accepts no
   deployed traffic. See the [studio runbook](runbooks/portfolio-studio.md).
 
+- Portfolio Studio production can save one private versioned draft owned by
+  the signed-in portfolio owner. It contains the CV, reviewed Spanish text,
+  unpublished project drafts and their embedded covers. The production Worker
+  verifies Cloudflare Access on each request and writes at most 11 MB to one
+  object in its private R2 bucket. No public URL, browser storage, model input,
+  analytics or application logs receive draft contents. The object persists
+  until replaced by the owner or deleted by the operator from R2. The local
+  file and downloaded drafts remain under the owner's control.
+
 - The optional Contact Email Routing Worker is a backend-authenticated provider
   adapter, not a mailbox. Contact fields and plain-text MIME bytes exist only for
   one bounded request/send; there is no durable message, queue or delivery receipt.
