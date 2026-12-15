@@ -43,6 +43,12 @@ model work (see [model control](runbooks/model-control.md)).
 
 ## Product defaults
 
+- The explicitly enabled local Portfolio Studio can save one private CV file
+  on the owner's workstation. It is authorized by the local preview and
+  loopback origin, retained until replaced or deleted by the owner, and
+  excluded from version control and deployment. The save route accepts no
+  deployed traffic. See the [studio runbook](runbooks/portfolio-studio.md).
+
 - The optional Contact Email Routing Worker is a backend-authenticated provider
   adapter, not a mailbox. Contact fields and plain-text MIME bytes exist only for
   one bounded request/send; there is no durable message, queue or delivery receipt.

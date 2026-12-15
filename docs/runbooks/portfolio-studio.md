@@ -1,0 +1,101 @@
+# Portfolio Studio
+
+`/admin` is the direct URL for the owner workspace. The CV tab is at
+`/admin/cv`. Neither route has a link from the
+public site and sends `Cache-Control: private, no-store` and
+`X-Robots-Tag: noindex, nofollow`. The screen reads the published profile
+and projects through the existing Portfolio API. The editor lets the owner add
+projects, update names, descriptions and covers, and download a PDF CV from
+editable fields. The public site continues to use the repository's approved
+evidence. Publication is a separate workflow.
+
+## Draft and CV files
+
+- Owner and purpose: the portfolio owner uses the draft to prepare unpublished
+  project content and CV details. Unsaved edits stay in the current page.
+- Save and restore: **Download draft** saves a versioned JSON file with project
+  covers and CV fields to a location chosen by the owner. **Open draft** loads
+  it locally and replaces the current draft. The owner controls retention and
+  deletion of downloaded files. Version 1 draft files are still accepted.
+- **Save CV** is available in the loopback preview with a configured private
+  file. The server validates a bounded request from the same origin and
+  atomically replaces that file. It keeps one current CV until the owner
+  replaces or deletes it. The preview loads it on the next visit. Keep the
+  file under ignored `documents/` and control access through the workstation
+  account. The save route is unavailable in deployed environments.
+- Covers: JPEG, PNG and WebP up to 5 MB are converted locally to bounded JPEG
+  images with a maximum 1,280-pixel side. Draft imports accept portfolio
+  assets or embedded JPEGs. Keep draft files private.
+- In the CV tab, the left column edits the English source. Drag a card onto
+  a drop slot in its matching section in the live preview, or use the
+  arrows, to change the entry order. The right column reflects saved
+  entries and current field edits as they are made.
+- Choose **English** or **Español** for the preview and export. The local
+  preview can load a private Spanish translation map from the configured CV
+  path plus `.es.json`. It is an array of English/Spanish text pairs and stays
+  beside the ignored CV file. New or modified prose uses the browser's
+  on-device Translator API where supported. No remote fallback is used.
+  Untranslated edits stay visible and block Spanish export until translated.
+  Translations generated on demand are held in the open page.
+- **Preview PDF** opens the actual paginated document. **Download PDF** in
+  that dialog saves the same bytes. The filename comes from the display name.
+  The template supports Latin-script text including accented names.
+- Authorization and logs: the same owner route gates the editor. CV saves
+  reach only the loopback server. Draft exports, project images and PDF
+  rendering remain in the browser. The app logs no edited content and sends
+  nothing to an external provider. PDFs use the approved profile links when
+  available.
+
+## Local review
+
+With the backend running in the local stage, start Next.js on loopback:
+
+```powershell
+$env:PORTFOLIO_STAGE = "local"
+$env:PORTFOLIO_ADMIN_LOCAL_PREVIEW = "true"
+$env:PORTFOLIO_ADMIN_LOCAL_CV_PATH = (Resolve-Path "../documents/studio-preview").Path + "/cv-template.json"
+$env:PORTFOLIO_BACKEND_URL = "http://127.0.0.1:5233"
+npm run dev -- --hostname 127.0.0.1 --port 3012
+```
+
+Open `http://127.0.0.1:3012/admin`. Use preview mode on a workstation listener
+only. It requires both the explicit local stage and Next.js development mode.
+Production builds cannot use that setting to open the page.
+
+Create the ignored `documents/studio-preview` directory before setting the CV
+path. Leave the CV path unset for a preview that uses downloadable drafts only.
+
+## Deployed access
+
+Configure a Cloudflare Access self-hosted application for the exact portfolio
+host and both `/admin` and `/admin/*`, with Google sign-in, a single exact
+owner identity and an application session of at most one hour.
+Use a separate audience for each deployed environment and keep the
+existing private dev admission in place.
+
+Configure the following server-side Worker settings. Use the actor subject
+from the owner's verified Access identity, never a subject from visitor
+input. Do not put these settings in `NEXT_PUBLIC_*` variables.
+
+| Setting | Value |
+|---|---|
+| `PORTFOLIO_ADMIN_ACCESS_ISSUER` | The exact team origin, `https://<team>.cloudflareaccess.com` |
+| `PORTFOLIO_ADMIN_ACCESS_AUDIENCE` | The application's 64-character AUD tag |
+| `PORTFOLIO_ADMIN_ACCESS_SUBJECT` | The owner's Cloudflare Access user ID |
+
+The server validates the Access JWT signature against the team's rotating
+public keys, and checks its issuer, audience, subject, timestamps and token
+type before loading the screen. It denies access when a required setting or
+valid token is missing. Token contents and owner identity are not emitted in the
+page, forwarded to the public Portfolio API or saved by the application.
+The public keys are held briefly in memory.
+
+Verify the owner sign-in, anonymous denial, a different account denial, and
+private response headers on the deployed host before relying on the route.
+Any future server operation on drafts, uploads, publication or CV artifacts
+must independently authorize the owner. Protect browser mutations against
+CSRF and review the lifecycle of new stored content.
+
+- [Cloudflare application paths](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/app-paths/)
+- [Cloudflare application tokens](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/application-token/)
+- [Cloudflare JWT validation](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/)

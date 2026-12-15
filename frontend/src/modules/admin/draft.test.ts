@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import { parseDraft, type StudioDraft } from "./draft";
+import { buildCvPdf, cvFilename } from "./cv-pdf";
+
+const sample: StudioDraft = {
+  version: 2,
+  projects: [{
+    name: "Example project",
+    summary: "A private draft description.",
+    cover: "/projects/example.webp",
+    coverAlt: "Preview of the example interface.",
+    publishedSlug: "example",
+  }],
+  cv: {
+    name: "Sofía Muñoz",
+    headline: "Software Engineer",
+    location: "",
+    email: "",
+    phone: "",
+    summary: "Builds software for distributed teams.",
+    experience: [],
+    selectedProjects: [],
+    education: [],
+    training: [],
+    skills: "TypeScript",
+    languages: "",
+    includeProjects: true,
+  },
+};
+
+describe("private studio draft", () => {
+  it("reopens a draft with the applied project and CV edits", () => {
+    const edited = {
+      ...sample,
+      projects: [{ ...sample.projects[0], summary: "Updated summary." }],
+      cv: { ...sample.cv, education: [{
+        title: "Software engineering studies", organization: "", period: "", location: "", bullets: [], technologies: [],
+      }] },
+    };
+    expect(parseDraft(JSON.stringify(edited))).toEqual(edited);
+  });
+
+  it("keeps experience and education from earlier draft files", () => {
+    const restored = parseDraft(JSON.stringify({
+      ...sample, version: 1,
+      cv: { ...sample.cv, experience: "First role\nSecond role", education: "Degree details" },
+    }));
+    expect(restored.cv.experience[0].bullets.join("\n")).toBe("First role\nSecond role");
+    expect(restored.cv.education[0].bullets).toEqual(["Degree details"]);
+  });
+
+  it.each(["https://example.test/image.jpg", "data:image/svg+xml;base64,AAAA", "/api/contact"])(
+    "rejects imported covers outside the local image formats (%s)",
+    (cover) => {
+      expect(() => parseDraft(JSON.stringify({
+        ...sample,
+        projects: [{ ...sample.projects[0], cover }],
+      }))).toThrow("A cover must be a portfolio image or an imported JPEG.");
+    },
+  );
+});
+
+describe("studio CV", () => {
+  it("exports a named text PDF and paginates long project content", () => {
+    const longDraft: StudioDraft = {
+      ...sample,
+      projects: Array.from({ length: 12 }, (_, i) => ({
+        ...sample.projects[0],
+        name: `Project ${i + 1}`,
+        summary: "The project includes a software prototype and a tested workflow. ".repeat(14),
+      })),
+    };
+    const withProjects = buildCvPdf(longDraft, []);
+    const withoutProjects = buildCvPdf({ ...longDraft, cv: { ...longDraft.cv, includeProjects: false } }, []);
+    expect(withProjects.getNumberOfPages()).toBeGreaterThan(1);
+    expect(withoutProjects.getNumberOfPages()).toBe(1);
+    expect(withProjects.output().startsWith("%PDF-")).toBe(true);
+    expect(cvFilename(longDraft.cv.name)).toBe("sofia-munoz-cv.pdf");
+  });
+});
