@@ -1,7 +1,8 @@
 export const MAX_PROJECTS = 12;
 export const MAX_TITLE = 100;
 export const MAX_DESCRIPTION = 1000;
-export const MAX_CV_SECTION = 1800;
+const MAX_CV_SECTION = 1800;
+export const MAX_CV_LIST_ITEMS = 900;
 export const MAX_CV_ENTRIES = 16;
 export const MAX_CV_BULLETS = 12;
 export const MAX_CV_TECHNOLOGIES = 24;
@@ -27,6 +28,20 @@ export interface CvEntry {
   technologies: string[];
 }
 
+export interface CvSkillGroup {
+  category: string;
+  names: string[];
+}
+
+export const proficiencyLevels = ["A1", "A2", "B1", "B2", "C1", "C2", "native"] as const;
+export type ProficiencyLevel = typeof proficiencyLevels[number] | "";
+
+export interface CvSpokenLanguage {
+  name: string;
+  level: ProficiencyLevel;
+  note: string;
+}
+
 export interface CvDraft {
   name: string;
   headline: string;
@@ -38,13 +53,13 @@ export interface CvDraft {
   selectedProjects: CvEntry[];
   education: CvEntry[];
   training: CvEntry[];
-  skills: string;
-  languages: string;
+  skills: CvSkillGroup[];
+  languages: CvSpokenLanguage[];
   includeProjects: boolean;
 }
 
 export interface StudioDraft {
-  version: 2;
+  version: 3;
   projects: ProjectDraft[];
   cv: CvDraft;
 }
@@ -85,14 +100,15 @@ function readProject(value: unknown): ProjectDraft {
 export function parseDraft(text: string): StudioDraft {
   if (text.length > MAX_DRAFT_BYTES) throw new Error("The draft file is too large.");
   const draft = record(JSON.parse(text));
-  if ((draft.version !== 1 && draft.version !== 2) || !Array.isArray(draft.projects) || draft.projects.length > MAX_PROJECTS) {
+  if ((draft.version !== 1 && draft.version !== 2 && draft.version !== 3)
+    || !Array.isArray(draft.projects) || draft.projects.length > MAX_PROJECTS) {
     throw new Error("This draft version or project count is unsupported.");
   }
   const projects = draft.projects.map(readProject);
   const slugs = projects.flatMap(project => project.publishedSlug ? [project.publishedSlug] : []);
   if (new Set(slugs).size !== slugs.length) throw new Error("The draft repeats a published project.");
   return {
-    version: 2,
+    version: 3,
     projects,
     cv: readCv(draft.cv, draft.version === 1),
   };
@@ -119,6 +135,54 @@ function readCvEntry(value: unknown): CvEntry {
     bullets: readList(entry.bullets, MAX_CV_BULLETS, line => readText(line, MAX_CV_BULLET)),
     technologies: readList(entry.technologies, MAX_CV_TECHNOLOGIES, item => readText(item, MAX_CV_TECHNOLOGY)),
   };
+}
+
+function nonEmptyLabel(value: unknown): string {
+  const label = readText(value, MAX_CV_SECTION).trim();
+  if (!label) throw new Error("Every skill and language must have a name.");
+  return label;
+}
+
+function readSkills(value: unknown): CvSkillGroup[] {
+  if (typeof value === "string") {
+    const groups = new Map<string, string[]>();
+    for (const line of readText(value, MAX_CV_SECTION).split(/\r\n?|\n/)) {
+      const separator = line.indexOf(":");
+      const category = separator > 0 ? line.slice(0, separator).trim() : "";
+      const names = line.slice(separator > 0 ? separator + 1 : 0).split(",").map(name => name.trim()).filter(Boolean);
+      if (names.length) groups.set(category, [...(groups.get(category) ?? []), ...names]);
+    }
+    return [...groups].map(([category, names]) => ({ category, names }));
+  }
+  const groups = readList(value, MAX_CV_LIST_ITEMS, item => {
+    const group = record(item);
+    return { category: readText(group.category, MAX_CV_SECTION).trim(), names: readList(group.names, MAX_CV_LIST_ITEMS, nonEmptyLabel) };
+  });
+  if (groups.reduce((count, group) => count + group.names.length, 0) > MAX_CV_LIST_ITEMS) {
+    throw new Error("A CV list exceeds its limit.");
+  }
+  return groups.filter(group => group.names.length > 0);
+}
+
+function readLanguages(value: unknown): CvSpokenLanguage[] {
+  if (typeof value === "string") {
+    return readText(value, MAX_CV_SECTION).split(/\r\n?|\n/).flatMap(line => {
+      if (!line.trim()) return [];
+      const separator = line.indexOf(":");
+      if (separator < 1) return [{ name: line.trim(), level: "", note: "" }];
+      const name = line.slice(0, separator).trim();
+      const proficiency = line.slice(separator + 1).trim();
+      const match = /^(Native|(?:(?:Basic|Elementary|Intermediate|Upper Intermediate|Advanced|Proficient)\s+)?\(?([ABC][12])\)?)(?:\s*[,;–-]\s*|$)/i.exec(proficiency);
+      const level = match ? (match[2]?.toUpperCase() ?? "native") as ProficiencyLevel : "";
+      return [{ name, level, note: proficiency.slice(match?.[0].length ?? 0).trim() }];
+    });
+  }
+  return readList(value, MAX_CV_LIST_ITEMS, item => {
+    const entry = record(item);
+    const level = proficiencyLevels.find(option => option === entry.level) ?? "";
+    if (!level && entry.level !== "") throw new Error("The CV language level is invalid.");
+    return { name: nonEmptyLabel(entry.name), level, note: readText(entry.note, MAX_CV_SECTION).trim() };
+  });
 }
 
 export function readCv(value: unknown, legacy = false): CvDraft {
@@ -148,8 +212,8 @@ export function readCv(value: unknown, legacy = false): CvDraft {
     selectedProjects: legacy ? [] : readList(cv.selectedProjects, MAX_CV_ENTRIES, readCvEntry),
     education: legacy ? migrate(cv.education, "Imported education") : readList(cv.education, MAX_CV_ENTRIES, readCvEntry),
     training: legacy ? [] : readList(cv.training, MAX_CV_ENTRIES, readCvEntry),
-    skills: readText(cv.skills, MAX_CV_SECTION),
-    languages: legacy ? "" : readText(cv.languages, MAX_CV_SECTION),
+    skills: readSkills(cv.skills),
+    languages: legacy ? [] : readLanguages(cv.languages),
     includeProjects: cv.includeProjects,
   };
 }

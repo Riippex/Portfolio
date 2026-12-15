@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import type { ProfileLink } from "@/modules/portfolio/model";
-import { downloadFile, MAX_CV_SECTION, MAX_DESCRIPTION, MAX_TITLE, type CvDraft, type StudioDraft } from "./draft";
+import { downloadFile, MAX_DESCRIPTION, MAX_TITLE, type CvDraft, type StudioDraft } from "./draft";
 import { CvEntries, moveEntry } from "./cv-entries";
-import { cvLabels, cvProjects, cvSections, localizeCv, translateCvOnDevice, type CvLanguage, type CvSection } from "./cv-language";
-import { cvLinks } from "./cv-links";
+import { cvLabels, cvProjects, cvSections, localizeCv, spokenLanguageLine, translateCvOnDevice, type CvLanguage, type CvSection } from "./cv-language";
+import { CvSkills } from "./cv-skills";
+import { cvContact, cvContactIcons } from "./cv-contact";
 import styles from "./dashboard.module.css";
 
 const groups = {
@@ -18,6 +19,7 @@ const fields = [
   ["name", "Name", MAX_TITLE], ["headline", "Professional title", MAX_TITLE],
   ["location", "Location", MAX_TITLE], ["email", "Email for CV", 254], ["phone", "Phone for CV", 40],
 ] as const;
+const previewLanguages = [["en", "English"], ["es", "Español"]] as const;
 
 export function CvWorkspace({ draft, links, canSave, translations, onChange }: {
   draft: StudioDraft; links: readonly ProfileLink[]; canSave: boolean;
@@ -94,8 +96,8 @@ export function CvWorkspace({ draft, links, canSave, translations, onChange }: {
     <section className={styles.cvWorkspace} aria-label="CV workspace">
       <div className={styles.cvToolbar}>
         <div className={`${styles.controls} ${styles.cvLanguage}`} role="group" aria-label="CV language">
-          <button type="button" aria-pressed={language === "en"} disabled={busy} onClick={() => chooseLanguage("en")}>English</button>
-          <button type="button" aria-pressed={language === "es"} disabled={busy} onClick={() => chooseLanguage("es")}>Español</button>
+          {previewLanguages.map(([code, label]) => <button key={code} type="button" lang={code}
+            aria-pressed={language === code} disabled={busy} onClick={() => chooseLanguage(code)}>{label}</button>)}
         </div>
         <div className={styles.controls}>
           {canSave && <button type="button" disabled={busy} onClick={save}>Save CV</button>}
@@ -130,10 +132,8 @@ export function CvWorkspace({ draft, links, canSave, translations, onChange }: {
                 onChange={entries => update(section, entries)} onDragEntry={index => setDragging({ section, index })}
                 onDragEnd={() => setDragging(null)} />
             ))}
-            <label>Technical skills<textarea rows={5} maxLength={MAX_CV_SECTION} value={source.skills}
-              onChange={event => update("skills", event.target.value)} /></label>
-            <label>Languages<textarea rows={3} maxLength={MAX_CV_SECTION} value={source.languages}
-              onChange={event => update("languages", event.target.value)} /></label>
+            <CvSkills skills={source.skills} languages={source.languages}
+              onSkillsChange={skills => update("skills", skills)} onLanguagesChange={languages => update("languages", languages)} />
             <label className={styles.choice}>
               <input type="checkbox" checked={source.includeProjects}
                 onChange={event => update("includeProjects", event.target.checked)} /> Also include portfolio projects
@@ -146,9 +146,14 @@ export function CvWorkspace({ draft, links, canSave, translations, onChange }: {
           <article className={styles.cvPaper} lang={language} translate="no">
             <header className={styles.cvPaperHead}>
               <div><h3>{cv.name}</h3><p>{cv.headline}</p></div>
-              <div>{[cv.location, cv.phone, cv.email].filter(Boolean).map((value, index) => <p key={index}>{value}</p>)}
-                {cvLinks(links).map(({ label, url }) => <a key={label} href={url} target="_blank" rel="noreferrer">{label}</a>)}
-              </div>
+              <ul className={styles.cvContact}>
+                {cvContact(cv, links).map(({ icon, label, url }, index) => <li key={index}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d={cvContactIcons[icon].map(({ op, c }) => `${op.toUpperCase()}${c.join(" ")}`).join(" ")} />
+                  </svg>
+                  {url ? <a href={url} target="_blank" rel="noreferrer">{label}</a> : <span>{label}</span>}
+                </li>)}
+              </ul>
             </header>
             {cv.summary.trim() && <section><h4>{labels.summary}</h4><p>{cv.summary}</p></section>}
             {cvSections.map(section => {
@@ -170,8 +175,14 @@ export function CvWorkspace({ draft, links, canSave, translations, onChange }: {
                 </div>)}
               </section>;
             })}
-            {cv.skills.trim() && <section><h4>{labels.skills}</h4><p>{cv.skills}</p></section>}
-            {cv.languages.trim() && <section><h4>{labels.languages}</h4><p>{cv.languages}</p></section>}
+            {cv.skills.length > 0 && <section><h4>{labels.skills}</h4>
+              {cv.skills.map(({ category, names }, index) => <p key={index}>
+                {category && <><strong>{category}:</strong>{" "}</>}{names.join(", ")}
+              </p>)}
+            </section>}
+            {cv.languages.length > 0 && <section><h4>{labels.languages}</h4>
+              {cv.languages.map((entry, index) => <p key={index}>{spokenLanguageLine(entry, language)}</p>)}
+            </section>}
           </article>
         </section>
       </div>

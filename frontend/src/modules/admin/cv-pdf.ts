@@ -1,8 +1,8 @@
 import { jsPDF } from "jspdf";
 import type { CvEntry, StudioDraft } from "./draft";
 import type { ProfileLink } from "@/modules/portfolio/model";
-import { cvLabels, cvProjects, type CvLanguage } from "./cv-language";
-import { cvLinks } from "./cv-links";
+import { cvLabels, cvProjects, spokenLanguageLine, type CvLanguage } from "./cv-language";
+import { cvContact, cvContactIcons } from "./cv-contact";
 
 const MARGIN = 15;
 const SECTION_LEFT = 39;
@@ -65,7 +65,6 @@ export function buildCvPdf(draft: StudioDraft, links: readonly ProfileLink[], la
     y += 1;
   }
 
-  const contact = [cv.location, cv.phone, cv.email].filter(value => value.trim());
   const headerWidth = 120;
   document.setTextColor("#6b6b6b");
   document.setFont("helvetica", "normal");
@@ -83,16 +82,25 @@ export function buildCvPdf(draft: StudioDraft, links: readonly ProfileLink[], la
 
   document.setFont("helvetica", "italic");
   document.setFontSize(9);
+  document.setDrawColor("#6b6b6b");
+  document.setLineWidth(0.22);
+  document.setLineCap("round");
+  document.setLineJoin("round");
   let contactY = 17;
-  for (const value of contact) {
-    for (const line of document.splitTextToSize(pdfText(value), right - MARGIN - headerWidth - 3) as string[]) {
-      document.text(line, right, contactY, { align: "right" });
+  const iconSize = 3.1;
+  for (const { icon, label, url } of cvContact(cv, links)) {
+    const lines = document.splitTextToSize(pdfText(label), right - MARGIN - headerWidth - iconSize - 4) as string[];
+    for (const [index, line] of lines.entries()) {
+      const x = right - document.getTextWidth(line);
+      if (index === 0) {
+        const iconX = x - iconSize - 1.4;
+        document.path(cvContactIcons[icon].map(({ op, c }) => ({ op, c: c.map((value, i) =>
+          (i % 2 === 0 ? iconX : contactY - 2.7) + value * iconSize / 24) }))).stroke();
+      }
+      if (url) document.textWithLink(line, x, contactY, { url });
+      else document.text(line, x, contactY);
       contactY += 4.2;
     }
-  }
-  for (const { label, url } of cvLinks(links)) {
-    document.textWithLink(label, right - document.getTextWidth(label), contactY, { url });
-    contactY += 4.2;
   }
   y = Math.max(y, contactY) + 5;
   document.setTextColor("#171717");
@@ -127,10 +135,42 @@ export function buildCvPdf(draft: StudioDraft, links: readonly ProfileLink[], la
   entries(labels.selectedProjects, cvProjects(draft));
   entries(labels.education, cv.education);
   entries(labels.training, cv.training);
-  for (const [label, value] of [[labels.skills, cv.skills], [labels.languages, cv.languages]]) {
-    if (!value.trim()) continue;
-    heading(label);
-    write(value, 9.5);
+  if (cv.skills.length) {
+    heading(labels.skills);
+    const fontSize = 9.5;
+    const width = right - SECTION_LEFT;
+    for (const { category, names } of cv.skills) {
+      const skills = names.join(", ");
+      if (!category) {
+        write(skills, fontSize);
+        continue;
+      }
+      document.setFont("helvetica", "bold");
+      document.setFontSize(fontSize);
+      const title = pdfText(`${category}:`);
+      const indent = document.getTextWidth(title) + document.getTextWidth(" ");
+      if (indent > width * 0.6 || title.includes("\n")) {
+        write(title, fontSize, "bold");
+        write(skills, fontSize);
+        continue;
+      }
+      document.setFont("helvetica", "normal");
+      const lines = document.splitTextToSize(pdfText(skills), width, { textIndent: indent }) as string[];
+      const height = fontSize * 0.43;
+      reserve(Math.min(lines.length, 2) * height);
+      document.setFont("helvetica", "bold");
+      document.text(title, SECTION_LEFT, y);
+      document.setFont("helvetica", "normal");
+      for (const [index, line] of lines.entries()) {
+        reserve(height);
+        if (line) document.text(line, SECTION_LEFT + (index === 0 ? indent : 0), y);
+        y += height;
+      }
+    }
+  }
+  if (cv.languages.length) {
+    heading(labels.languages);
+    for (const entry of cv.languages) write(spokenLanguageLine(entry, language), 9.5);
   }
   const pages = document.getNumberOfPages();
   for (let i = 1; i <= pages; i++) {

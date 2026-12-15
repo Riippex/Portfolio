@@ -50,7 +50,7 @@
 .cvToolbar { position: sticky; top: 0; z-index: 2; justify-content: space-between; flex-wrap: wrap; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: #fbfbf7; }
 .cvLanguage { gap: 2px; flex-wrap: nowrap; padding: 3px; border-radius: 8px; background: #edefe6; }
 .cvLanguage button { border-color: transparent; background: transparent; }
-.cvLanguage [aria-pressed="true"] { color: #263900; background: #fff; border-color: #c1ccaa; box-shadow: 0 1px 2px #17201412; }
+.cvLanguage button[aria-pressed="true"] { color: #263900; background: #e1efc6; border-color: #9bad78; box-shadow: 0 1px 2px #17201418; }
 .cvToolbar .primary { color: #182000; background: var(--acid); border-color: #809d05; }
 .cvToolbar .primary:hover { background: #b5ee26; }
 .cvColumns { display: grid; grid-template-columns: minmax(320px, .85fr) minmax(0, 1.45fr); align-items: start; gap: 18px; }
@@ -63,8 +63,10 @@
 .cvPaper { min-height: 280px; max-height: calc(100dvh - 176px); overflow: auto; overflow-wrap: anywhere; margin: 16px; background: #fff; padding: clamp(16px, 3vw, 36px); color: #171717; font-size: 12px; line-height: 1.5; box-shadow: 0 2px 10px #19200f14; }
 .cvPaperHead { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; color: #626262; margin-bottom: 18px; }
 .cvPaperHead h3 { font-size: clamp(21px, 3vw, 39px); line-height: 1.12; font-weight: 400; letter-spacing: -.035em; margin: 0 0 5px; }
-.cvPaperHead > div:last-child { text-align: right; font-size: 10px; }
-.cvPaperHead a { margin-left: 7px; text-decoration: underline; }
+.cvContact { display: grid; justify-items: end; align-content: start; gap: 4px; margin: 0 0 0 auto; padding: 0; list-style: none; font-size: 10px; font-style: italic; }
+.cvContact li { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
+.cvContact svg { flex: 0 0 12px; width: 12px; height: 12px; align-self: start; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.cvContact a { text-decoration: underline; text-underline-offset: 2px; }
 .cvPaper section { margin: 14px 0; }
 .cvPaper h4 { display: flex; align-items: center; gap: 9px; margin: 0 0 5px; color: #316cad; font-size: 16px; font-weight: 500; }
 .cvPaper h4::before { content: ""; background: #316cad; width: 12%; height: 3px; flex: none; }
@@ -106,12 +108,12 @@
 .textLink { font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
 .projectLink { display: inline-flex; align-items: center; gap: 6px; background: #f4f5eb; padding: 9px 10px; border-radius: 5px; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .projectLink:hover { background: #e9f3c9; }
-.studio :is(a, button, input, textarea, summary):focus-visible { outline: 2px solid #688900; outline-offset: 3px; }
+.studio :is(a, button, input, textarea, select, summary):focus-visible { outline: 2px solid #688900; outline-offset: 3px; }
 .empty, .form { padding: 20px; }
 .form { display: grid; gap: 13px; }
 form.form { border-top: 1px solid var(--line); background: #f9faf4; }
 .form label { display: grid; gap: 4px; font-size: 13px; font-weight: 700; min-width: 0; }
-.form input:not([type="checkbox"]), .form textarea { width: 100%; min-width: 0; background: #fff; border: 1px solid #b8b9aa; border-radius: 5px; padding: 8px 10px; font-weight: 400; }
+.form input:not([type="checkbox"]), .form textarea, .form select { width: 100%; min-width: 0; background: #fff; border: 1px solid #b8b9aa; border-radius: 5px; padding: 8px 10px; font-weight: 400; }
 .form textarea { resize: vertical; }
 .form .choice { display: flex; gap: 8px; align-items: center; }
 .coverPreview { display: flex; align-items: center; gap: 12px; }
@@ -135,6 +137,21 @@ form.form { border-top: 1px solid var(--line); background: #f9faf4; }
 .dragHandle[draggable="true"]:active { cursor: grabbing; }
 .cvCard .controls { gap: 4px; }
 .cvCard .controls button { min-width: 30px; min-height: 30px; padding: 4px 7px; font-size: 12px; }
+.cvSkillGroup { display: grid; gap: 6px; }
+.cvSkillGroup + .cvSkillGroup { margin-top: 6px; }
+.cvSkillGroup h4 { margin: 0; font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
+.cvSkillTags { display: flex; flex-wrap: wrap; gap: 5px; }
+.cvSkillTags li { max-width: 100%; }
+.cvSkillTags button { max-width: 100%; padding: 4px 8px; border: 1px solid #d4dcc7; border-radius: 5px; background: #f6f8ef; cursor: pointer; font-size: 12px; text-align: left; overflow-wrap: anywhere; }
+.cvSkillTags button:hover { background: #e7efd6; }
+.cvSkillTags span { margin-inline-start: 3px; color: #5c654f; }
+.cvQuickAdd, .cvLanguageRow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.cvQuickAdd { margin-top: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: #f8f9f3; }
+.cvQuickAdd .cvGroupHead { margin: 0; }
+.cvQuickAdd :is(input, select, button) { min-height: 37px; }
+.cvLanguageRow { grid-template-columns: minmax(0, 1fr) minmax(84px, auto) auto; align-items: center; font-size: 14px; }
+.cvLanguageRow strong, .cvLanguageRow p, .cvLanguageRow label { overflow-wrap: anywhere; }
+.visuallyHidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .cvDialog { margin: auto; width: min(640px, calc(100% - 24px)); max-height: calc(100dvh - 28px); background: #fff; border: 1px solid #b8b9aa; border-radius: 10px; box-shadow: 0 12px 50px #0003; }
 .cvDialog::backdrop { background: #172014a8; }
 .cvDialog form { border: 0; }
@@ -157,8 +174,9 @@ form.form { border-top: 1px solid var(--line); background: #f9faf4; }
   .topbar { padding-inline: 16px; }
   .cvToolbar { padding: 9px; }
   .cvPaper { margin: 8px; }
-  .cvPaperHead > div:last-child { text-align: left; }
-  .cvPaperHead a { margin: 0 8px 0 0; }
+  .cvContact { justify-items: start; margin: 0; }
   .project { grid-template-columns: 66px minmax(0, 1fr); gap: 10px 12px; }
   .projectLink { grid-column: 2; justify-self: start; }
+  .cvQuickAdd { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .cvQuickAdd .cvGroupHead { grid-column: 1 / -1; justify-content: flex-end; }
 }

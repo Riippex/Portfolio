@@ -19,7 +19,7 @@ interface AdminDashboardProps {
 
 export function AdminDashboard({ access, profile, projects, localCv, canSaveCv, translations, children }: AdminDashboardProps) {
   const initialDraft: StudioDraft = {
-    version: 2,
+    version: 3,
     projects: (projects ?? []).map(project => {
       const presentation = getProjectPresentation(project.slug);
       return {
@@ -41,8 +41,8 @@ export function AdminDashboard({ access, profile, projects, localCv, canSaveCv, 
       selectedProjects: [],
       education: [],
       training: [],
-      skills: profile?.focusAreas.join(", ") ?? "",
-      languages: "",
+      skills: profile?.focusAreas.length ? [{ category: "", names: [...profile.focusAreas] }] : [],
+      languages: [],
       includeProjects: true,
     },
   };

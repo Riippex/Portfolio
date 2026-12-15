@@ -16,7 +16,8 @@ evidence. Publication is a separate workflow.
 - Save and restore: **Download draft** saves a versioned JSON file with project
   covers and CV fields to a location chosen by the owner. **Open draft** loads
   it locally and replaces the current draft. The owner controls retention and
-  deletion of downloaded files. Version 1 draft files are still accepted.
+  deletion of downloaded files. Version 1 and 2 draft files still open. The
+  editor converts older skills and languages into individual entries.
 - **Save CV** is available in the loopback preview with a configured private
   file. The server validates a bounded request from the same origin and
   atomically replaces that file. It keeps one current CV until the owner
@@ -30,6 +31,10 @@ evidence. Publication is a separate workflow.
   a drop slot in its matching section in the live preview, or use the
   arrows, to change the entry order. The right column reflects saved
   entries and current field edits as they are made.
+- Add technical skills individually, with an optional category. Add spoken
+  languages with a level from A1 through C2 or Native. The chosen levels are
+  used in the live preview and PDF. Older nonstandard proficiency descriptions
+  are preserved as notes.
 - Choose **English** or **Español** for the preview and export. The local
   preview can load a private Spanish translation map from the configured CV
   path plus `.es.json`. It is an array of English/Spanish text pairs and stays

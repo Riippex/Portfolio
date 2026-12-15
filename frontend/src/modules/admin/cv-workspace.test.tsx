@@ -6,11 +6,11 @@ import { CvWorkspace } from "./cv-workspace";
 import { emptyCvEntry, type StudioDraft } from "./draft";
 
 const starter: StudioDraft = {
-  version: 2, projects: [],
+  version: 3, projects: [],
   cv: {
     name: "Example Owner", headline: "", location: "", email: "", phone: "", summary: "",
     experience: [{ ...emptyCvEntry(), title: "First role" }, { ...emptyCvEntry(), title: "Second role" }],
-    selectedProjects: [], education: [], training: [], skills: "", languages: "", includeProjects: false,
+    selectedProjects: [], education: [], training: [], skills: [], languages: [], includeProjects: false,
   },
 };
 
@@ -38,9 +38,40 @@ it("reorders the draft when an editor card is dropped onto the live document", (
 
 it("renders the translated content without replacing the English editor fields", () => {
   render(<Workspace />);
-  fireEvent.click(screen.getByRole("button", { name: "Español" }));
+  const english = screen.getByRole("button", { name: "English" });
+  const spanish = screen.getByRole("button", { name: "Español" });
+  expect(english.getAttribute("aria-pressed")).toBe("true");
+  expect(spanish.getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(spanish);
+  expect(english.getAttribute("aria-pressed")).toBe("false");
+  expect(spanish.getAttribute("aria-pressed")).toBe("true");
   const preview = within(screen.getByRole("region", { name: "Live preview" }));
   expect(preview.getByText("Primer cargo")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Edit First role, entry 1" })).toBeTruthy();
   expect((screen.getByRole("button", { name: "Preview PDF" }) as HTMLButtonElement).disabled).toBe(false);
+});
+
+it("adds and removes individual skills and updates a language level in both previews", () => {
+  render(<Workspace />);
+  const skills = within(screen.getByRole("region", { name: "Technical skills" }));
+  const languages = within(screen.getByRole("region", { name: "Languages" }));
+  const preview = within(screen.getByRole("region", { name: "Live preview" }));
+  fireEvent.change(skills.getByLabelText("Skill"), { target: { value: "TypeScript" } });
+  fireEvent.change(skills.getByLabelText("Category (optional)"), { target: { value: "Languages" } });
+  fireEvent.click(skills.getByRole("button", { name: "Add skill" }));
+  const category = preview.getByText("Languages:", { selector: "strong" });
+  expect(category.parentElement?.textContent).toBe("Languages: TypeScript");
+  fireEvent.click(skills.getByRole("button", { name: "Remove skill TypeScript from Languages" }));
+  expect(preview.queryByText("Languages:", { selector: "strong" })).toBeNull();
+
+  fireEvent.change(languages.getByLabelText("Language"), { target: { value: "French" } });
+  fireEvent.change(languages.getByLabelText("Proficiency level"), { target: { value: "A2" } });
+  fireEvent.click(languages.getByRole("button", { name: "Add language" }));
+  expect(preview.getByText("French: A2")).toBeTruthy();
+  fireEvent.change(languages.getByLabelText("Level for French"), { target: { value: "B1" } });
+  expect(preview.getByText("French: B1")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Español" }));
+  expect(preview.getByText("Francés: B1")).toBeTruthy();
+  fireEvent.click(languages.getByRole("button", { name: "Remove language French" }));
+  expect(preview.queryByText("Francés: B1")).toBeNull();
 });

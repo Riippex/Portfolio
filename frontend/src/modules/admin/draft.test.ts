@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { parseDraft, type StudioDraft } from "./draft";
+import { parseDraft, readCv, type StudioDraft } from "./draft";
 import { buildCvPdf, cvFilename } from "./cv-pdf";
 
 const sample: StudioDraft = {
-  version: 2,
+  version: 3,
   projects: [{
     name: "Example project",
     summary: "A private draft description.",
@@ -22,8 +22,8 @@ const sample: StudioDraft = {
     selectedProjects: [],
     education: [],
     training: [],
-    skills: "TypeScript",
-    languages: "",
+    skills: [{ category: "", names: ["TypeScript"] }],
+    languages: [{ name: "English", level: "C1", note: "" }],
     includeProjects: true,
   },
 };
@@ -47,6 +47,23 @@ describe("private studio draft", () => {
     }));
     expect(restored.cv.experience[0].bullets.join("\n")).toBe("First role\nSecond role");
     expect(restored.cv.education[0].bullets).toEqual(["Degree details"]);
+  });
+
+  it("migrates individual skills and language levels without dropping legacy notes", () => {
+    const old = { ...sample.cv, skills: "Languages: Python, C#\nCloud: GCP\nDevOps",
+      languages: "Spanish: Native\nEnglish: Advanced (C1), professional working proficiency\nItalian: Conversational" };
+    const cv = readCv(old);
+    expect(cv.skills).toEqual([
+      { category: "Languages", names: ["Python", "C#"] }, { category: "Cloud", names: ["GCP"] },
+      { category: "", names: ["DevOps"] },
+    ]);
+    expect(cv.languages).toEqual([
+      { name: "Spanish", level: "native", note: "" },
+      { name: "English", level: "C1", note: "professional working proficiency" },
+      { name: "Italian", level: "", note: "Conversational" },
+    ]);
+    expect(parseDraft(JSON.stringify({ ...sample, version: 2, cv: old })).cv).toEqual(cv);
+    expect(readCv(JSON.parse(JSON.stringify(cv)))).toEqual(cv);
   });
 
   it.each(["https://example.test/image.jpg", "data:image/svg+xml;base64,AAAA", "/api/contact"])(

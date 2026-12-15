@@ -1,4 +1,4 @@
-import type { CvEntry, StudioDraft } from "./draft";
+import type { CvEntry, CvSpokenLanguage, ProficiencyLevel, StudioDraft } from "./draft";
 
 export type CvLanguage = "en" | "es";
 export const cvLabels = {
@@ -13,6 +13,24 @@ export const cvLabels = {
 export const cvSections = ["experience", "selectedProjects", "education", "training"] as const;
 export type CvSection = typeof cvSections[number];
 
+const spanishTerms = new Map([
+  ["English", "Inglés"], ["Spanish", "Español"], ["Portuguese", "Portugués"], ["French", "Francés"],
+  ["Languages", "Lenguajes"], ["Frontend", "Frontend"], ["Backend", "Backend"],
+  ["AI and Machine Learning", "IA y aprendizaje automático"], ["Cloud & Data", "Nube y datos"],
+  ["Engineering and DevOps", "Ingeniería y DevOps"],
+  ["professional working proficiency", "competencia profesional"],
+]);
+
+export function proficiencyLabel(level: ProficiencyLevel, language: CvLanguage): string {
+  if (level === "native") return language === "es" ? "Nativo" : "Native";
+  return level;
+}
+
+export function spokenLanguageLine(entry: CvSpokenLanguage, language: CvLanguage): string {
+  const detail = [proficiencyLabel(entry.level, language), entry.note].filter(Boolean).join(", ");
+  return detail ? `${entry.name}: ${detail}` : entry.name;
+}
+
 export function cvProjects(draft: StudioDraft): CvEntry[] {
   const portfolio = draft.cv.includeProjects ? draft.projects.filter(project => project.name.trim() && project.summary.trim()) : [];
   return [...draft.cv.selectedProjects, ...portfolio.map(project => ({
@@ -21,15 +39,16 @@ export function cvProjects(draft: StudioDraft): CvEntry[] {
 }
 
 export function localizeCv(draft: StudioDraft, translations: ReadonlyMap<string, string>) {
-  let missing = 0;
+  const pending = new Set<string>();
   const translate = (value: string) => {
     if (!value.trim()) return value;
-    const translated = translations.get(value);
-    if (translated === undefined) missing++;
+    const translated = translations.get(value) ?? spanishTerms.get(value);
+    if (translated === undefined) pending.add(value);
     return translated ?? value;
   };
   const cv = { ...draft.cv, headline: translate(draft.cv.headline), summary: translate(draft.cv.summary),
-    skills: translate(draft.cv.skills), languages: translate(draft.cv.languages) };
+    skills: draft.cv.skills.map(group => ({ ...group, category: translate(group.category) })),
+    languages: draft.cv.languages.map(entry => ({ ...entry, name: translate(entry.name), note: translate(entry.note) })) };
   for (const key of cvSections) {
     cv[key] = cv[key].map(entry => ({
       ...entry, title: translate(entry.title), location: translate(entry.location),
@@ -38,22 +57,17 @@ export function localizeCv(draft: StudioDraft, translations: ReadonlyMap<string,
     }));
   }
   const projects = cv.includeProjects ? draft.projects.map(project => ({ ...project, summary: translate(project.summary) })) : draft.projects;
-  return { draft: { ...draft, cv, projects }, missing };
+  return { draft: { ...draft, cv, projects }, missing: pending.size, pending };
 }
 
 type DeviceTranslator = { translate(text: string): Promise<string>; destroy(): void };
 type TranslatorApi = { create(options: { sourceLanguage: string; targetLanguage: string }): Promise<DeviceTranslator> };
 
 export async function translateCvOnDevice(draft: StudioDraft, existing: ReadonlyMap<string, string>) {
+  const { pending } = localizeCv(draft, existing);
+  if (pending.size === 0) return new Map(existing);
   const api = (globalThis as typeof globalThis & { Translator?: TranslatorApi }).Translator;
   if (!api) throw new Error("This browser cannot translate new CV text. Open the studio in a supported desktop Chrome browser.");
-  const { cv } = draft;
-  const values = new Set([cv.headline, cv.summary, cv.skills, cv.languages,
-    ...cvSections.flatMap(key => cv[key].flatMap(entry => [entry.title, entry.location, ...entry.bullets])),
-    ...(cv.includeProjects ? draft.projects.map(project => project.summary) : []),
-  ]);
-  const pending = [...values].filter(value => value.trim() && !existing.has(value));
-  if (pending.length === 0) return new Map(existing);
   const translator = await api.create({ sourceLanguage: "en", targetLanguage: "es" });
   const result = new Map(existing);
   try {
