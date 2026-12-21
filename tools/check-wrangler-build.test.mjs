@@ -16,7 +16,7 @@ function generatedFor(stage) {
     topLevelName: baseName,
     workers_dev: stage !== "prod",
     vars: { PORTFOLIO_STAGE: stage },
-    ...(stage === "prod" ? { r2_buckets: [{ binding: "STUDIO_DRAFTS", bucket_name: "rafael-portfolio-studio-prod" }] } : {}),
+    r2_buckets: [{ binding: "STUDIO_DRAFTS", bucket_name: `rafael-portfolio-studio-${stage}` }],
     assets: { directory: "../client", not_found_handling: "none", binding: "ASSETS", run_worker_first: true },
     ratelimits: [
       { name: "RATE_LIMIT_IP_ORDINARY", namespace_id: "1101", simple: { limit: 5, period: 60 } },
@@ -37,9 +37,11 @@ test("a correct dev and prod build has no problems", () => {
   assert.deepEqual(check("prod"), []);
 });
 
-test("the private draft bucket must be isolated to production", () => {
+test("Studio draft buckets must be isolated by stage", () => {
   assert.match(check("prod", (g) => ({ ...g, r2_buckets: [] })).join(" "), /Studio bucket/);
+  assert.match(check("dev", (g) => ({ ...g, r2_buckets: [] })).join(" "), /Studio bucket/);
   assert.match(check("dev", (g) => ({ ...g, r2_buckets: generatedFor("prod").r2_buckets })).join(" "), /Studio bucket/);
+  assert.match(check("prod", (g) => ({ ...g, r2_buckets: generatedFor("dev").r2_buckets })).join(" "), /Studio bucket/);
 });
 
 const mutations = [

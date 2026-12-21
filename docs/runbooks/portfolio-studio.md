@@ -111,8 +111,10 @@ private response headers on the deployed host before relying on the route.
 
 Provision the Standard `rafael-portfolio-studio-prod` R2 bucket before deploying
 the frontend with the `STUDIO_DRAFTS` binding. Keep public `r2.dev` access and
-custom domains disabled. The binding lives only in the production Wrangler
-environment. No user-specific values are committed.
+custom domains disabled. Each Wrangler environment binds its own private
+Studio bucket. Provision `rafael-portfolio-studio-dev` as a separate Standard
+bucket for synthetic MCP acceptance data. The browser draft endpoint remains
+production-only. No user-specific values are committed.
 
 `GET /admin/draft` returns the current draft and its `ETag`, or `204` when it
 does not exist. `PUT /admin/draft` requires the same origin, JSON, and either

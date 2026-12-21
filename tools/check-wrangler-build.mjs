@@ -54,8 +54,8 @@ export function checkGeneratedWorker({ stage, baseName, generated, bundle }) {
   );
 
   const studioBuckets = (generated.r2_buckets ?? []).filter(bucket => bucket.binding === "STUDIO_DRAFTS");
-  expect(stage === "prod" ? studioBuckets.length === 1 && studioBuckets[0].bucket_name === "rafael-portfolio-studio-prod"
-    : studioBuckets.length === 0, "the private Studio bucket must be bound only to production");
+  expect(studioBuckets.length === 1 && studioBuckets[0].bucket_name === `rafael-portfolio-studio-${stage}`,
+    "the Studio bucket must be isolated to the matching deployment stage");
 
   const limits = generated.ratelimits ?? [];
   const names = limits.map((limit) => limit.name).sort();

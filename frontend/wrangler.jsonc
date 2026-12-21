@@ -38,6 +38,10 @@
       "vars": {
         "PORTFOLIO_STAGE": "dev"
       },
+      // Isolated synthetic Studio data for MCP acceptance checks.
+      "r2_buckets": [
+        { "binding": "STUDIO_DRAFTS", "bucket_name": "rafael-portfolio-studio-dev" }
+      ],
       "ratelimits": [
         { "name": "RATE_LIMIT_IP_ORDINARY", "namespace_id": "1101", "simple": { "limit": 5, "period": 60 } },
         { "name": "RATE_LIMIT_IP_TEAM", "namespace_id": "1102", "simple": { "limit": 15, "period": 60 } },
@@ -49,6 +53,7 @@
       "name": "rafael-portfolio-frontend-prod",
       // prod is served only through the Terraform-owned zone route.
       "workers_dev": false,
+      "preview_urls": false,
       "vars": {
         "PORTFOLIO_STAGE": "prod"
       },

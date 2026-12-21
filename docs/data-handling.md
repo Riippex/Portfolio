@@ -68,6 +68,10 @@ model work (see [model control](runbooks/model-control.md)).
   payloads. Because MCP tool responses can enter the connected AI client's
   context, only trusted owner-authorized clients may be granted Access. See the
   [studio runbook](runbooks/portfolio-studio.md).
+  The dev MCP uses a separate private Standard R2 bucket containing synthetic
+  acceptance data only, with the same size, authorization and logging controls.
+  The operator can remove its draft object after testing or replace it for
+  subsequent tests. Production draft data must never be copied to dev.
 
 - The optional Contact Email Routing Worker is a backend-authenticated provider
   adapter, not a mailbox. Contact fields and plain-text MIME bytes exist only for
