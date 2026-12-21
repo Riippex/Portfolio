@@ -327,7 +327,7 @@ describe("Studio MCP endpoint (/admin/mcp)", () => {
         tools: {
           name: string;
           annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean };
-          inputSchema?: { additionalProperties?: boolean };
+          inputSchema?: { additionalProperties?: boolean; properties?: Record<string, unknown> };
         }[];
       };
     };
@@ -350,6 +350,17 @@ describe("Studio MCP endpoint (/admin/mcp)", () => {
         expect(tool.annotations?.destructiveHint).toBe(true);
       }
     }
+    const cvFieldsTool = listJson.result.tools.find(tool => tool.name === "update_cv_fields");
+    expect(cvFieldsTool?.inputSchema?.properties?.upsertTranslations).toMatchObject({
+      type: "array",
+      items: {
+        type: "array",
+        minItems: 2,
+        maxItems: 2,
+        items: { type: "string", minLength: 1, maxLength: 3000 },
+      },
+    });
+    expect(JSON.stringify(cvFieldsTool?.inputSchema)).not.toContain('"prefixItems"');
 
     // 1. list_projects omits inline base64 cover bytes.
     const projectsEnvelope = await callTool("list_projects");
@@ -638,6 +649,10 @@ describe("Studio MCP endpoint (/admin/mcp)", () => {
       ["get_cv_section", { section: "profile", extra: "nope" }],
       ["update_cv_fields", { revision: initialRevision, email: "injected@example.invalid" }],
       ["update_cv_fields", { revision: initialRevision, headline: "Valid", unknownProp: 1 }],
+      ["update_cv_fields", { revision: initialRevision, upsertTranslations: [["Source"]] }],
+      ["update_cv_fields", { revision: initialRevision, upsertTranslations: [["Source", "Target", "Extra"]] }],
+      ["update_cv_fields", { revision: initialRevision, upsertTranslations: [["Source", ""]] }],
+      ["update_cv_fields", { revision: initialRevision, upsertTranslations: [["Source", 42]] }],
       ["upsert_cv_entry", { revision: initialRevision, section: "experience", index: 0, entry: { title: "Valid", extraNested: true } }],
       ["update_cv_skills", { revision: initialRevision, groups: [{ category: "Cloud", names: ["GCP"], extraNested: 1 }] }],
       ["update_cv_languages", { revision: initialRevision, languages: [{ name: "English", level: "C1", extraNested: "x" }] }],

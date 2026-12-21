@@ -76,10 +76,11 @@ const cvLanguageInputSchema = z.strictObject({
   note: z.string().max(1800).default(""),
 });
 
-const translationPairSchema = z.tuple([
-  z.string().min(1).max(DRAFT_LIMITS.MAX_CV_TRANSLATION_TEXT),
-  z.string().min(1).max(DRAFT_LIMITS.MAX_CV_TRANSLATION_TEXT),
-]);
+// Advertise homogeneous arrays so MCP clients can represent translation pairs.
+// The length constraint preserves the existing two-string wire format.
+const translationPairSchema = z.array(z.string().min(1).max(DRAFT_LIMITS.MAX_CV_TRANSLATION_TEXT))
+  .length(2)
+  .transform(([source, target]): [string, string] => [source, target]);
 
 function isJsonContentType(header: string | null): boolean {
   if (!header) return false;
