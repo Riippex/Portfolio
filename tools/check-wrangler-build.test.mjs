@@ -22,6 +22,7 @@ function generatedFor(stage) {
       { name: "RATE_LIMIT_IP_ORDINARY", namespace_id: "1101", simple: { limit: 5, period: 60 } },
       { name: "RATE_LIMIT_IP_TEAM", namespace_id: "1102", simple: { limit: 15, period: 60 } },
       { name: "RATE_LIMIT_COUNTRY", namespace_id: "1103", simple: { limit: 100, period: 60 } },
+      { name: "RATE_LIMIT_ADMIN_MCP", namespace_id: "1104", simple: { limit: 30, period: 60 } },
     ],
   };
 }
@@ -57,6 +58,7 @@ const mutations = [
   ["ordinary limit raised", (g) => ({ ...g, ratelimits: g.ratelimits.map((r) => (r.name === "RATE_LIMIT_IP_ORDINARY" ? { ...r, simple: { limit: 50, period: 60 } } : r)) }), /RATE_LIMIT_IP_ORDINARY must allow 5/],
   ["team limit lowered", (g) => ({ ...g, ratelimits: g.ratelimits.map((r) => (r.name === "RATE_LIMIT_IP_TEAM" ? { ...r, simple: { limit: 3, period: 60 } } : r)) }), /RATE_LIMIT_IP_TEAM must allow 15/],
   ["country period changed", (g) => ({ ...g, ratelimits: g.ratelimits.map((r) => (r.name === "RATE_LIMIT_COUNTRY" ? { ...r, simple: { limit: 100, period: 10 } } : r)) }), /RATE_LIMIT_COUNTRY must allow 100 per 60s/],
+  ["admin MCP limit raised", (g) => ({ ...g, ratelimits: g.ratelimits.map((r) => (r.name === "RATE_LIMIT_ADMIN_MCP" ? { ...r, simple: { limit: 300, period: 60 } } : r)) }), /RATE_LIMIT_ADMIN_MCP must allow 30/],
   ["duplicate namespace ids", (g) => ({ ...g, ratelimits: g.ratelimits.map((r) => ({ ...r, namespace_id: "1101" })) }), /unique/],
   ["non numeric namespace id", (g) => ({ ...g, ratelimits: g.ratelimits.map((r) => ({ ...r, namespace_id: "abc" })) }), /numeric namespace_id/],
   ["Worker name drifts", (g) => ({ ...g, name: "frontend" }), /Worker name/],

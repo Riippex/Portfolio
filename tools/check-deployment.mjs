@@ -668,7 +668,7 @@ export function checkDeployment(files) {
       fail("trusted-metadata", `${path} must trust platform-asserted visitor metadata only, never forwarding headers`);
     }
   }
-  const edgeLimits = { RATE_LIMIT_IP_ORDINARY: 5, RATE_LIMIT_IP_TEAM: 15, RATE_LIMIT_COUNTRY: 100 };
+  const edgeLimits = { RATE_LIMIT_IP_ORDINARY: 5, RATE_LIMIT_IP_TEAM: 15, RATE_LIMIT_COUNTRY: 100, RATE_LIMIT_ADMIN_MCP: 30 };
   const namespaces = [];
   for (const stage of wranglerEnvs) {
     const stageConfig = wrangler.env[stage] ?? {};

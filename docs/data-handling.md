@@ -58,6 +58,17 @@ model work (see [model control](runbooks/model-control.md)).
   until replaced by the owner or deleted by the operator from R2. The local
   file and downloaded drafts remain under the owner's control.
 
+- Optional owner-only Portfolio Studio MCP access (`/admin/mcp`) is disabled by
+  default and reuses that same single R2 draft object with no additional
+  database, session store, or OAuth token store. When explicitly enabled with a
+  dedicated Cloudflare Access Managed OAuth audience, its stateless tools
+  exclude private contact fields (`email`, `phone`) and inline cover image bytes
+  from default responses, enforce a per-owner pseudonymous rate limit
+  (`RATE_LIMIT_ADMIN_MCP`, 60-second window, HMAC key only), and log no
+  payloads. Because MCP tool responses can enter the connected AI client's
+  context, only trusted owner-authorized clients may be granted Access. See the
+  [studio runbook](runbooks/portfolio-studio.md).
+
 - The optional Contact Email Routing Worker is a backend-authenticated provider
   adapter, not a mailbox. Contact fields and plain-text MIME bytes exist only for
   one bounded request/send; there is no durable message, queue or delivery receipt.

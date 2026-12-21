@@ -185,4 +185,33 @@ describe("Worker entry", () => {
     expect(response.status).toBe(503);
     expect(handlerFetch).not.toHaveBeenCalled();
   });
+
+  it("routes /admin/mcp (including normalized spellings) to the stateless MCP handler without invoking Vinext", async () => {
+    // Dev private allowlist still gates /admin/mcp before the MCP handler runs.
+    const deniedDev = await worker.fetch(
+      new Request("https://dev.example/admin/mcp", {
+        method: "POST",
+        headers: { "CF-Connecting-IP": "198.51.100.8" },
+      }),
+      devEnv(),
+      ctx
+    );
+    expect(deniedDev.status).toBe(403);
+    expect(handlerFetch).not.toHaveBeenCalled();
+
+    // When disabled by default in prod, /admin/mcp and /admin/MCP/ return 404 directly from the Worker.
+    for (const path of ["/admin/mcp", "/admin/mcp/", "/admin/MCP"]) {
+      const disabledProd = await worker.fetch(
+        new Request(`https://portfolio.example${path}`, {
+          method: "POST",
+          headers: { "CF-Connecting-IP": "198.51.100.8" },
+        }),
+        { PORTFOLIO_STAGE: "prod" },
+        ctx
+      );
+      expect(disabledProd.status).toBe(404);
+      expect(disabledProd.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(handlerFetch).not.toHaveBeenCalled();
+    }
+  });
 });

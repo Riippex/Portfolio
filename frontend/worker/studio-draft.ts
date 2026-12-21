@@ -1,55 +1,28 @@
 import { getAdminAccess } from "../src/modules/admin/access";
-import { MAX_DRAFT_BYTES, parseDraft } from "../src/modules/admin/draft";
+import { MAX_DRAFT_BYTES } from "../src/modules/admin/draft";
+import {
+  isValidDraftEtag,
+  readBoundedUtf8Stream,
+  serializeValidatedDraft,
+  STUDIO_DRAFT_KEY,
+  STUDIO_PRIVATE_HEADERS,
+  type StudioDraftBucket,
+} from "./studio-draft-store";
 
 export const STUDIO_DRAFT_PATH = "/admin/draft";
-const draftKey = "studio/current.json";
-const etagPattern = /^"[a-f0-9]{32}"$/;
-const privateHeaders = {
-  "Cache-Control": "private, no-store",
-  "X-Robots-Tag": "noindex, nofollow",
-  "X-Content-Type-Options": "nosniff",
-};
-
-type ObjectVersion = { httpEtag: string };
-export type StudioDraftBucket = {
-  get(key: string): Promise<({ body: ReadableStream<Uint8Array>; size: number } & ObjectVersion) | null>;
-  put(key: string, value: string, options: {
-    onlyIf: Headers;
-    httpMetadata: { contentType: string; cacheControl: string };
-  }): Promise<ObjectVersion | null>;
-};
+export type { StudioDraftBucket } from "./studio-draft-store";
 
 type StudioDraftEnv = Readonly<Record<string, unknown>> & { STUDIO_DRAFTS?: StudioDraftBucket };
 
 function reply(status: number, headers?: Record<string, string>) {
-  return new Response(null, { status, headers: { ...privateHeaders, ...headers } });
+  return new Response(null, { status, headers: { ...STUDIO_PRIVATE_HEADERS, ...headers } });
 }
 
 async function readDraft(request: Request): Promise<{ body: string } | { status: number }> {
-  const reader = request.body?.getReader();
-  if (!reader) return { status: 400 } as const;
-  const decoder = new TextDecoder("utf-8", { fatal: true });
-  let count = 0;
-  let text = "";
-  try {
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      count += value.byteLength;
-      if (count > MAX_DRAFT_BYTES) {
-        await reader.cancel();
-        return { status: 413 } as const;
-      }
-      text += decoder.decode(value, { stream: true });
-    }
-    const body = JSON.stringify(parseDraft(text + decoder.decode()));
-    return new TextEncoder().encode(body).byteLength <= MAX_DRAFT_BYTES
-      ? { body } as const : { status: 413 } as const;
-  } catch {
-    return { status: 400 } as const;
-  } finally {
-    reader.releaseLock();
-  }
+  const decoded = await readBoundedUtf8Stream(request.body, MAX_DRAFT_BYTES);
+  if (!("text" in decoded)) return decoded;
+  const serialized = serializeValidatedDraft(decoded.text);
+  return "body" in serialized ? { body: serialized.body } : serialized;
 }
 
 export async function handleStudioDraft(request: Request, env: StudioDraftEnv): Promise<Response> {
@@ -62,27 +35,32 @@ export async function handleStudioDraft(request: Request, env: StudioDraftEnv): 
 
   try {
     if (request.method === "GET") {
-      const existing = await bucket.get(draftKey);
+      const existing = await bucket.get(STUDIO_DRAFT_KEY);
       if (!existing) return reply(204);
-      if (existing.size > MAX_DRAFT_BYTES || !etagPattern.test(existing.httpEtag)) return reply(503);
-      return new Response(existing.body, { headers: {
-        ...privateHeaders, "Content-Type": "application/json; charset=utf-8", ETag: existing.httpEtag,
-      } });
+      if (existing.size > MAX_DRAFT_BYTES || !isValidDraftEtag(existing.httpEtag)) return reply(503);
+      return new Response(existing.body, {
+        headers: {
+          ...STUDIO_PRIVATE_HEADERS,
+          "Content-Type": "application/json; charset=utf-8",
+          ETag: existing.httpEtag,
+        },
+      });
     }
 
     if (request.headers.get("origin") !== new URL(request.url).origin) return reply(403);
     if (request.headers.get("content-type")?.toLowerCase() !== "application/json") return reply(415);
     const ifMatch = request.headers.get("if-match");
     const ifNoneMatch = request.headers.get("if-none-match");
-    if (!(ifMatch !== null && etagPattern.test(ifMatch) && ifNoneMatch === null)
+    if (!(isValidDraftEtag(ifMatch) && ifNoneMatch === null)
       && !(ifMatch === null && ifNoneMatch === "*")) return reply(428);
     if (Number(request.headers.get("content-length")) > MAX_DRAFT_BYTES) return reply(413);
     const payload = await readDraft(request);
     if (!("body" in payload)) return reply(payload.status);
 
     const condition = new Headers(ifMatch === null ? { "If-None-Match": "*" } : { "If-Match": ifMatch });
-    const saved = await bucket.put(draftKey, payload.body, {
-      onlyIf: condition, httpMetadata: { contentType: "application/json", cacheControl: "private, no-store" },
+    const saved = await bucket.put(STUDIO_DRAFT_KEY, payload.body, {
+      onlyIf: condition,
+      httpMetadata: { contentType: "application/json", cacheControl: "private, no-store" },
     });
     if (!saved) return reply(412);
     return reply(204, { ETag: saved.httpEtag });

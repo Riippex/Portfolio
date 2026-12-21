@@ -127,6 +127,51 @@ Any future server operation on drafts, uploads, publication or CV artifacts
 must independently authorize the owner. Protect browser mutations against
 CSRF and review the lifecycle of new stored content.
 
+### Agent MCP access (`/admin/mcp`)
+
+`/admin/mcp` exposes a stateless Streamable HTTP Model Context Protocol (MCP)
+handler on the frontend Worker so authorized AI clients can read and update the
+owner's private Studio draft without opening the browser editor.
+
+- **Disabled by default:** `/admin/mcp` returns `404` unless the server-side
+  Worker setting `PORTFOLIO_ADMIN_MCP_ENABLED` is explicitly set to `"true"`.
+- **Dedicated Cloudflare Access application (Managed OAuth):** configure a
+  separate Cloudflare Access application for the exact `/admin/mcp` path with
+  Managed OAuth, Google sign-in, the single exact owner identity, short
+  token/grant lifetimes (at most one hour), and allowed client redirects for
+  approved MCP clients only.
+- **Audience isolation:** set `PORTFOLIO_ADMIN_MCP_ACCESS_AUDIENCE` to the MCP
+  application's 64-character AUD tag. It must differ from
+  `PORTFOLIO_ADMIN_ACCESS_AUDIENCE`. The Worker rejects tokens minted for the
+  web Studio audience as well as shared-audience configurations, and validates
+  `RS256` signature, `iss`, `aud`, `sub`, `type = "app"`, `email`, `iat`, `nbf`,
+  and `exp` before executing any tool.
+- **Rate limit and request bounds:** `/admin/mcp` enforces the dedicated
+  `RATE_LIMIT_ADMIN_MCP` binding (30 requests per 60 seconds per authorized
+  owner, keyed by an HMAC pseudonym of the owner subject), caps request bodies
+  at 256 KiB, rejects JSON-RPC batch arrays before tool dispatch (`400`),
+  rejects non-`POST` methods with `405` (`Allow: POST`) and cross-origin browser
+  requests with `403`, sends `Cache-Control: private, no-store`,
+  `X-Robots-Tag: noindex, nofollow`, and logs no draft payloads.
+- **Shared R2 draft and concurrency:** tools reuse `studio/current.json` in
+  `STUDIO_DRAFTS`, `parseDraft`, the 11 MB draft cap, and conditional ETag
+  writes (`If-Match` / `If-None-Match`). Every mutation requires the exact
+  `revision` ETag from a prior read (`null` only when creating the initial
+  draft) and returns a `REVISION_CONFLICT` tool error if another MCP call or a
+  browser Studio save updated the object first.
+- **Bounded tool surface and privacy:** initial tools are `list_projects`,
+  `get_cv_section`, `update_cv_fields`, `upsert_cv_entry`, `update_cv_skills`,
+  `update_cv_languages`, and `upsert_project`. Default tool results exclude
+  inline JPEG cover bytes and private contact fields (`email`, `phone`).
+  Editing one section preserves untouched sections, embedded cover images,
+  private contact fields, and reviewed English/Spanish translations. No paid
+  model calls run inside the Worker. Public portfolio evidence remains unchanged
+  until a separate owner-approved publication commit under ADR 0002.
+- **Client data-flow notice:** tool results returned by `/admin/mcp` can enter
+  the connected AI client's model context. Authorize only trusted MCP clients
+  owned or approved by the portfolio owner.
+
 - [Cloudflare application paths](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/app-paths/)
 - [Cloudflare application tokens](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/application-token/)
 - [Cloudflare JWT validation](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/)
+- [Cloudflare Access Managed OAuth](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/)
